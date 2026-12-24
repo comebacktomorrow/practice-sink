@@ -1,0 +1,120 @@
+#!/usr/bin/env node
+// The lens vectors both copies of the layout run: web/landscape/views/minilens.js `lensLayout` here
+// (test/lens.test.js) and the fork's ios/Capture/ItemLens.swift (ItemLensTest). Each case is the
+// subjects around one item, the relations between it and them by type, its mix-ups, and whether the
+// lens is close-filtered (the fork's History page); the expectation is what the layout makes of it.
+//
+//   bin/lens-vectors
+//       Rewrites test/fixtures/item-lens.json: the made-up cases below, laid out as lensLayout lays
+//       them out now. Read the diff before committing it.
+//   bin/lens-vectors <snapshot.sqlite> <terrain.sqlite> <out.json>
+//       Writes the made-up cases and real ones from a snapshot (bin/pull) to a file of your own.
+//
+// The real cases are David's own items with every relation the terrain has among his learnt items.
+// Those come from WaniKani, so they never go in this repository: keep the file outside it, and
+// test/lens.test.js runs it too when SINK_PRIVATE_FIXTURES names its folder.
+
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import Database from 'better-sqlite3';
+import { lensCase } from '../src/lensvectors.js';
+import { atlasPayload, learnerPayload, levelsGranted } from '../src/landscape.js';
+import { openTerrain } from '../src/readingsplit.js';
+import { prepare, resolve } from '../web/landscape/lib/model.js';
+
+const FILE = path.join(path.dirname(path.dirname(fileURLToPath(import.meta.url))), 'test', 'fixtures', 'item-lens.json');
+const REAL = [['資本', 'vocabulary'], ['減', 'kanji'], ['下る', 'vocabulary'], ['域', 'kanji']];
+
+// ---- The made-up cases ---------------------------------------------------------------------------
+const k = (id, extra = {}) => ({ id, c: `k${id}`, t: 'kanji', l: 1 + (id % 5), st: 5, ...extra });
+const conf = (at, s, tgt, ax = 'meaning', prov = 'acc', day = '2026-09-21') => ({ at, enc: at, day, s, ax, tx: 'x', ctx: 'normal', tgt, prov });
+const pairsOf = (centre, ids) => ids.flatMap((o) => [centre, o]);
+const PARTS = Array.from({ length: 200 }, (_, i) => 100 + i);
+const LOOK = [2, 3, 5, 6, 7];
+const busy = {
+  subjects: [k(1), k(4), ...LOOK.map((id) => k(id, id === 7 ? { c: 'w7xyzw' } : {})), ...PARTS.map((id) => k(id))],
+  relations: { shared_component: pairsOf(1, [...LOOK, ...PARTS]), visually_similar: pairsOf(1, LOOK) },
+  list: [conf('a1', 1, 2), conf('a2', 3, 1, 'meaning', 'match', '2026-09-22'), conf('a3', 1, 4, 'reading', 'match', '2026-09-22')],
+};
+const words = {
+  subjects: [k(1, { c: '本' }), ...[20, 21, 22, 23].map((id, i) => ({ id, c: ['本気', '日本', '本当に', '基本的'][i], t: 'vocabulary', l: 3, st: i === 0 ? 9 : 5 })), k(30, { c: '木' }), k(31, { c: '体' })],
+  relations: { has_component: pairsOf(1, [20, 21, 22, 23]), visually_similar: pairsOf(1, [30, 31]), shared_component: pairsOf(1, [30]), twin: [] },
+  list: [conf('b1', 1, 30), conf('b2', 1, 30, 'reading', 'acc', '2026-09-23'), conf('b3', 21, 1, 'meaning', 'match')],
+};
+const range = (from, n) => Array.from({ length: n }, (_, i) => from + i);
+const SHAPES = ['甲乙', '乙', '丙丁れる', '甲乙丙丁', '丁つ'];
+const v = (id, extra = {}) => k(id, { c: SHAPES[id % SHAPES.length], t: 'vocabulary', st: 1 + (id % 9), ...extra });
+const word = {
+  subjects: [v(50), k(51, { c: '甲' }), k(52, { c: '乙' }), ...range(300, 26).map((id) => v(id)), v(326, { learnt: false }), v(340), v(341)],
+  relations: {
+    has_component: pairsOf(50, [51, 52]), shared_kanji: pairsOf(50, range(300, 18)), shared_reading: pairsOf(50, [317, 318, 319]),
+    close_meaning: pairsOf(50, range(316, 8)), shared_meaning: pairsOf(50, [320, 321]), near_synonym: pairsOf(50, [321, 324]),
+    antonym: pairsOf(50, [325]), transitivity_pair: pairsOf(50, [300]),
+  },
+  list: [conf('c1', 50, 300), conf('c2', 300, 50, 'reading', 'acc', '2026-09-22'), conf('c3', 50, 320, 'meaning', 'match'),
+    conf('c4', 50, 340, 'reading'), conf('c5', 341, 50, 'meaning', 'match', '2026-09-23'), conf('c6', 50, 300, 'meaning', 'acc', '2026-09-24')],
+};
+const kanji = {
+  subjects: [k(60, { c: '丙' }), { id: 61, c: '丙', t: 'radical', l: 1, st: 9 }, v(62, { c: '丙' }), ...range(400, 90).map((id) => k(id, { c: '甲乙丙丁'[id % 4], st: 1 + (id % 9) })), ...range(500, 9).map((id) => v(id))],
+  relations: {
+    twin: pairsOf(60, [61, 62]), has_component: pairsOf(60, [61, ...range(500, 9)]), shared_component: pairsOf(60, range(400, 60)),
+    same_slot_part: pairsOf(60, range(400, 25)), shape_neighbour: pairsOf(60, range(420, 14)), visually_similar: pairsOf(60, [420, 421]),
+    similar_slot_part: pairsOf(60, [470, 471]), shared_reading: pairsOf(60, [402, 403, 472, 473, 474]), phonetic_series: pairsOf(60, [403, 404]),
+    close_meaning: pairsOf(60, [402, ...range(475, 14)]), anticipated_confusion: pairsOf(60, [475]), antonym: pairsOf(60, [489]),
+  },
+  list: [conf('d1', 60, 402), conf('d2', 60, 402, 'reading', 'acc', '2026-09-22'), conf('d3', 420, 60, 'meaning', 'match'), conf('d4', 60, 480),
+    conf('d5', 480, 60, 'meaning', 'acc', '2026-09-23'), conf('d6', 60, 500, 'reading', 'match'), conf('d7', 60, 61)],
+};
+const MADE_UP = [
+  { name: 'two hundred parts, a few look-alikes, mix-ups both ways and one with no link', why: 'the parts ring falls back to dots and a +N count; the confused stay as pills; the silent one sits below', id: 1, ...busy },
+  { name: 'the same, close-filtered', why: 'only the mix-ups and the look-alikes (linked two ways) are drawn; each sector keeps its full count as total', id: 1, close: true, ...busy },
+  { name: 'words of a kanji, and two look-alikes', why: 'a kanji in a word is family, not a part; a mix-up on both sides draws two arrows', id: 1, ...words },
+  { name: 'words of a kanji, close-filtered', why: 'the word family thins to the mix-ups and the one linked two ways', id: 1, close: true, ...words },
+  { name: 'a word with every kind of link', why: 'words, sound and meaning fill beside its kanji; two mix-ups with no link sit below', id: 50, ...word },
+  { name: 'a word with every kind of link, close-filtered', why: 'what is linked two ways or mixed up is left', id: 50, close: true, ...word },
+  { name: 'a kanji with every kind of link, some two and three ways', why: 'three rings, a radical and a word of the same characters, a crowded meaning sector', id: 60, ...kanji },
+  { name: 'a kanji with every kind of link, close-filtered', why: 'the inner rings are left, each sector with its full count', id: 60, close: true, ...kanji },
+  { name: 'nothing around it', why: 'no neighbours and no mix-ups: empty sectors', id: 1, subjects: [k(1)], relations: {}, list: [] },
+];
+
+/** The real cases' inputs, from a snapshot. */
+function realCases(snapshot, terrainPath) {
+  const db = new Database(snapshot, { readonly: true, fileMustExist: true });
+  const terrain = openTerrain(terrainPath);
+  const levels = levelsGranted(db, terrain);
+  const M = prepare(atlasPayload(terrain, { levels }), learnerPayload(db, terrain, { levels }));
+  const list = resolve(M, { prov: 'match' });
+  const out = [];
+  for (const [characters, type] of REAL) {
+    const id = terrain.db.prepare('SELECT id FROM subject WHERE characters = ? AND type = ?').pluck().get(characters, type);
+    if (!M.items.has(id)) throw new Error(`${characters} (${type}) is not learnt in this snapshot`);
+    const mine = list.filter((c) => c.tgt && (c.s === id || c.tgt === id)).map(({ at, enc, day, s, ax, tx, ctx, tgt, prov }) => ({ at, enc: enc ?? at, day, s, ax, tx, ctx, tgt, prov }));
+    const around = M.neighbours(id).filter((n) => M.learnt.has(n.id));
+    const ids = new Set([id, ...around.map((n) => n.id), ...mine.flatMap((c) => [c.s, c.tgt])]);
+    const subjects = [...ids].sort((a, b) => a - b).map((o) => {
+      const it = M.item(o);
+      return { id: o, c: it?.c ?? `#${o}`, t: it?.t ?? 'kanji', l: it?.l ?? 0, st: it?.st ?? 0, ...(M.learnt.has(o) ? {} : { learnt: false }) };
+    });
+    const relations = {};
+    for (const n of around) for (const t of n.types) (relations[t] ??= []).push(id, n.id);
+    for (const close of [false, true]) {
+      out.push({ name: `${characters} (${type})${close ? ', close-filtered' : ''}`, why: `David's own, from ${path.basename(snapshot)}`, real: true, id, close, subjects, relations, list: mine });
+    }
+  }
+  return out;
+}
+
+const [snapshot, terrainPath, out] = process.argv.slice(2);
+if (snapshot && !out) throw new Error('bin/lens-vectors [<snapshot.sqlite> <terrain.sqlite> <out.json>]');
+if (out && path.resolve(out) === FILE) throw new Error('the real cases never go in this repository: name a file outside it');
+const real = snapshot ? realCases(snapshot, terrainPath) : [];
+const cases = [...MADE_UP, ...real].map(({ expect, ...c }) => ({ ...c, expect: lensCase(c) }));
+const head = {
+  rules_version: 'item_lens_v1',
+  about: 'Golden vectors for the lens (web/landscape/views/minilens.js `lensLayout`, compact size; the fork\'s ios/Capture/ItemLens.swift). Written by bin/lens-vectors; `why` says what each case shows. Coordinates are rounded to a thousandth; the fork compares within 0.01. Both copies run every case.',
+};
+const line = (v) => JSON.stringify(v);
+const block = (c) => `    {\n${Object.entries(c).map(([kk, v]) => `      ${line(kk)}: ${line(v)}`).join(',\n')}\n    }`;
+fs.writeFileSync(out ?? FILE, `{\n${Object.entries(head).map(([kk, v]) => `  ${line(kk)}: ${line(v)}`).join(',\n')},\n  "cases": [\n${cases.map(block).join(',\n')}\n  ]\n}\n`);
+for (const c of cases) console.log(`${String(c.expect.nodes.length).padStart(4)} nodes ${String(c.expect.more.reduce((t, m) => t + m.n, 0)).padStart(4)} counted  ${c.name}  ${c.expect.sectors.map((s) => `${s.key}:${s.n}${s.total !== undefined ? '/' + s.total : ''}`).join(' ')}`);

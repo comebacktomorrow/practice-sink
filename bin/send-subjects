@@ -1,0 +1,19 @@
+#!/bin/sh
+# Loads reference data into the sink from a tsurukame cache: subject ids -> characters, so reports
+# print characters (`import-subjects`, the `subjects` table), and which subjects were started, so
+# `report readings` knows what was learnt (`import-learnt`, each assignment's started_at). Use the
+# SCRUBBED cache: a raw "Export local database" file holds the API token in another table, and
+# even though that table is never read, the file should not travel.
+#   bin/send-subjects ../tsurukame/local-fixtures/local-cache.scrubbed.db
+set -eu
+[ $# -eq 1 ] || { echo "usage: bin/send-subjects <scrubbed-cache.db>" >&2; exit 2; }
+if sqlite3 "$1" "SELECT COUNT(*) FROM error_log" | grep -qv '^0$'; then
+  echo "refusing: $1 has rows in error_log, which is where a raw export keeps the token" >&2
+  exit 1
+fi
+cd "$(dirname "$0")/.."
+. bin/remote.sh
+scp -q "$1" "$SINK_HOST:$SINK_REMOTE_DATA/inbox/subjects.db"
+ssh "$SINK_HOST" "cd '$SINK_REMOTE_DIR' && docker compose run --rm -T sink import-subjects /data/inbox/subjects.db \
+  && docker compose run --rm -T sink import-learnt /data/inbox/subjects.db; \
+  rc=\$?; rm -f '$SINK_REMOTE_DATA/inbox/subjects.db'; exit \$rc"

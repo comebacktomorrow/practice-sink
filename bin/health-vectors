@@ -1,0 +1,136 @@
+#!/usr/bin/env node
+// The item health vectors both copies of the rule run: web/landscape/lib/health.js here
+// (test/health.test.js) and the fork's ios/Capture/ItemHealth.swift (ItemHealthTest). Each case is
+// what the rule reads about one item, small enough to check by hand, and what health.js makes of it.
+// The average wrong rates' vectors (src/wrongrates.js; the fork's WrongRates.swift) are written
+// beside it, to test/fixtures/wrong-rates.json, all made up.
+//
+//   bin/health-vectors
+//       Rewrites test/fixtures/item-health.json: the made-up cases below, and the real ones already
+//       in the file, all graded by health.js as it is now. Read the diff before committing it: a
+//       changed grade is a changed rule, and the fork needs the new file with its new Swift.
+//   bin/health-vectors <snapshot.sqlite> <terrain.sqlite>
+//       The same, with the real cases taken again from a snapshot (bin/pull).
+//
+// The real cases are David's own answers and his counts, which he shares: no WaniKani data.
+
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import Database from 'better-sqlite3';
+import { healthCase, ratesCase } from '../src/healthvectors.js';
+import { learnerPayload, levelsGranted } from '../src/landscape.js';
+import { openTerrain } from '../src/readingsplit.js';
+
+const FILE = path.join(path.dirname(path.dirname(fileURLToPath(import.meta.url))), 'test', 'fixtures', 'item-health.json');
+/** The real items: characters and type. The first three are the ones the Item History design shows. */
+const REAL = [['資本', 'vocabulary'], ['域', 'kanji'], ['罪', 'kanji'], ['去', 'kanji'], ['識', 'kanji'], ['一', 'radical']];
+
+// ---- The made-up cases ---------------------------------------------------------------------------
+// Statistics are [correct, incorrect, current streak, best streak] per axis. The reading defaults
+// to twenty clean answers, so that only the cases about it fall under the ten-answer minimum.
+const stats = (meaning, reading = [20, 0, 20, 20]) => {
+  const axis = (name, [c, w, s, m]) => ({ [`${name}_correct`]: c, [`${name}_incorrect`]: w, [`${name}_current_streak`]: s, [`${name}_max_streak`]: m });
+  return { ...axis('meaning', meaning), ...axis('reading', reading) };
+};
+const CLEAN = stats([20, 0, 20, 20], [20, 0, 20, 20]);
+const LEECH = stats([30, 8, 4, 8], [30, 0, 30, 30]);      // 8 / 4^1.5 = 1
+const item = (statistics, { stage = 5, passed = true, burned = false, type = 'kanji' } = {}) => ({ type, srs_stage: stage, passed, burned, statistics });
+const LAST = '2026-12-20';
+const wrong = (day, axis = 'meaning', context = 'normal', n = 1) => ({ day, axis, context, outcome: 'wrong', n });
+const right = (day, axis = 'meaning', context = 'normal', n = 1) => ({ day, axis, context, outcome: 'ok', n });
+
+const MADE_UP = [
+  { name: 'never wrong', why: 'no score, no mistakes', item: item(CLEAN), answers: [right('2026-12-18')], stages: [['2026-12-18', 5]] },
+  { name: 'a leech by its score, wrong today', why: 'enhanced 8 / 4^1.5 = 1; one mistake today = 1 active', item: item(LEECH), answers: [wrong(LAST)], stages: [[LAST, 4]] },
+  { name: 'a leech by its score, no mistake in the capture', why: 'enhanced 1, active 0', item: item(LEECH), answers: [], stages: [] },
+  { name: 'just under a leech, wrong today', why: 'enhanced 7 / 4^1.5 = 0.875; active 1', item: item(stats([30, 7, 4, 8])), answers: [wrong(LAST)], stages: [[LAST, 4]] },
+  { name: 'the score is read to three places', why: '181 / 32^1.5 = 0.99989, which is 1.000 to three places, and 1 counts', item: item(stats([600, 181, 32, 40])), answers: [], stages: [] },
+  { name: 'active exactly a half', why: 'left at Guru 1 (7 days), 7 days ago: 0.5^1 = 0.5, and 0.5 counts', item: item(CLEAN), answers: [wrong('2026-12-13')], stages: [['2026-12-13', 5]] },
+  { name: 'active just under a half', why: 'the same a day older: 0.5^(8/7) = 0.453', item: item(CLEAN), answers: [wrong('2026-12-12')], stages: [['2026-12-12', 5]] },
+  { name: 'one right answer since', why: '1 / (1 + 1)^1.5 = 0.354, times a day at Master, 0.5^(1/30) = 0.977: 0.345', item: item(CLEAN), answers: [wrong('2026-12-19'), right(LAST)], stages: [['2026-12-19', 7], [LAST, 8]] },
+  { name: 'right again the same day does not count', why: 'only a later day wears a mistake down', item: item(CLEAN), answers: [wrong(LAST), right(LAST)], stages: [[LAST, 4]] },
+  { name: 'right on the other side does not count', why: 'the reading was right later; the meaning mistake keeps 0.5^(1/30) = 0.977', item: item(CLEAN), answers: [wrong('2026-12-19'), right(LAST, 'reading')], stages: [['2026-12-19', 7]] },
+  { name: 'two faded mistakes add up', why: 'a meaning and a reading, each 0.5^(14/14) = 0.5: 1 in all', item: item(CLEAN), answers: [wrong('2026-12-06', 'meaning'), wrong('2026-12-06', 'reading')], stages: [['2026-12-06', 6]] },
+  { name: 'three wrong in one day', why: '3 × 0.5^(14/7) = 0.75', item: item(CLEAN), answers: [wrong('2026-12-06', 'meaning', 'normal', 3)], stages: [['2026-12-06', 5]] },
+  { name: 'only a normal review counts as a mistake', why: 'a retry, a primed answer, practice and a lesson quiz are left out', item: item(CLEAN), answers: ['retry', 'primed', 'practice', 'lesson_quiz'].map((c) => wrong(LAST, 'meaning', c)), stages: [[LAST, 4]] },
+  { name: 'only a normal review wears a mistake down', why: 'practice was right today; the mistake keeps 0.5^(1/30) = 0.977', item: item(CLEAN), answers: [wrong('2026-12-19'), right(LAST, 'meaning', 'practice')], stages: [['2026-12-19', 7]] },
+  { name: 'never passed is never a leech', why: 'enhanced 8, not passed; active 1', item: item(stats([3, 8, 1, 2]), { stage: 1, passed: false }), answers: [wrong(LAST)], stages: [[LAST, 1]] },
+  { name: 'burned is never a leech', why: 'enhanced 1, burned; no mistakes', item: item(LEECH, { stage: 9, burned: true }), answers: [], stages: [] },
+  { name: 'a slip after a long run is softened', why: 'streak 1, best 20: a quarter of the best, 5. 9 / 5^1.5 = 0.805', item: item(stats([60, 9, 1, 20])), answers: [], stages: [] },
+  { name: 'each side is scored alone', why: 'meaning 9 / 9^1.5 = 0.333, reading 1 / 1 = 1; not 9 / 1', item: item(stats([40, 9, 9, 9], [40, 1, 1, 1])), answers: [], stages: [] },
+  { name: 'a radical has no reading', why: 'the side never asked is left out; meaning 2 / 1 = 2', item: item(stats([10, 2, 1, 3], [0, 0, 0, 0]), { type: 'radical' }), answers: [], stages: [] },
+  { name: 'no WaniKani statistics', why: 'no score, so never a leech; active 1. The phone shows no grade here', item: item(null), answers: [wrong(LAST)], stages: [[LAST, 4]] },
+  { name: 'the stage is the first left on or after the mistake', why: 'the result came the next day, at Apprentice 4 (2 days): 0.5^(2/2) = 0.5', item: item(CLEAN, { stage: 7 }), answers: [wrong('2026-12-18')], stages: [['2026-12-10', 7], ['2026-12-19', 4], [LAST, 5]] },
+  { name: 'no result since: the current stage', why: 'Master (30 days), 30 days ago: 0.5', item: item(CLEAN, { stage: 7 }), answers: [wrong('2026-11-20')], stages: [['2026-11-10', 6]] },
+  { name: 'too early: nine meaning answers', why: 'passed, with 9 answers on the meaning: under the ten-answer minimum, so not graded', item: item(stats([9, 0, 9, 9])), answers: [], stages: [] },
+  { name: 'too early: nine reading answers', why: 'a kanji is asked both sides; 9 readings is too few', item: item(stats([20, 0, 20, 20], [8, 1, 2, 5])), answers: [wrong(LAST, 'reading')], stages: [[LAST, 4]] },
+  { name: 'too early outranks a leech score', why: 'enhanced 8 / 1 = 8 and wrong today, but 9 meaning answers: too early', item: item(stats([1, 8, 1, 2])), answers: [wrong(LAST)], stages: [[LAST, 4]] },
+  { name: 'ten on each side is enough', why: 'the minimum is ten: graded as usual', item: item(stats([10, 0, 10, 10], [10, 0, 10, 10])), answers: [], stages: [] },
+  { name: 'a radical needs only its meaning', why: 'ten meaning answers and no reading side', item: item(stats([10, 0, 10, 10], [0, 0, 0, 0]), { type: 'radical' }), answers: [], stages: [] },
+  { name: 'a kana-only word needs only its meaning', why: 'nine meanings: too early, whatever its reading counts', item: item(stats([9, 0, 9, 9], [0, 0, 0, 0]), { type: 'kana_vocabulary' }), answers: [], stages: [] },
+  { name: 'not passed: graded as before', why: 'the minimum is for passed items; active 1', item: item(stats([2, 1, 1, 1], [2, 0, 2, 2]), { stage: 2, passed: false }), answers: [wrong(LAST)], stages: [[LAST, 2]] },
+  { name: 'burned: graded as before', why: 'the minimum is for items still reviewed', item: item(stats([5, 0, 5, 5], [5, 0, 5, 5]), { stage: 9, burned: true }), answers: [], stages: [] },
+  { name: 'hidden statistics: graded as before', why: 'no lifetime counts to go by', item: item({ ...stats([3, 0, 3, 3], [3, 0, 3, 3]), hidden: 1 }), answers: [], stages: [] },
+  { name: 'Apprentice 1 fades in hours', why: 'stage 1 is 0.17 days, one day ago: 0.5^(1/0.17) = 0.017', item: item(CLEAN, { stage: 1 }), answers: [wrong('2026-12-19')], stages: [['2026-12-19', 1]] },
+];
+
+/** The real cases' inputs, from a snapshot. */
+function realCases(snapshot, terrainPath) {
+  const db = new Database(snapshot, { readonly: true, fileMustExist: true });
+  const terrain = openTerrain(terrainPath);
+  const p = learnerPayload(db, terrain, { levels: levelsGranted(db, terrain) });
+  const last = p.answers.reduce((m, a) => (a[0] > m ? a[0] : m), '');
+  const life = db.prepare(`SELECT meaning_correct, meaning_incorrect, meaning_current_streak, meaning_max_streak,
+    reading_correct, reading_incorrect, reading_current_streak, reading_max_streak, hidden FROM lifetime_ref WHERE subject_id = ?`);
+  return REAL.map(([characters, type]) => {
+    const id = terrain.db.prepare('SELECT id FROM subject WHERE characters = ? AND type = ?').pluck().get(characters, type);
+    const it = p.items[id];
+    if (!it) throw new Error(`${characters} (${type}) is not learnt in this snapshot`);
+    return {
+      name: `${characters} (${type})`, why: `David's own, from ${path.basename(snapshot)}`, real: true, last_day: last,
+      item: { type, srs_stage: it.st, passed: Boolean(it.pa), burned: Boolean(it.bu), statistics: life.get(id) ?? null },
+      answers: p.answers.filter((a) => a[1] === id && ['ok', 'wrong'].includes(a[4]))
+        .map(([day, , axis, context, outcome, n]) => ({ day, axis, context, outcome, n })),
+      stages: p.stages[id] ?? [],
+    };
+  });
+}
+
+const [snapshot, terrainPath] = process.argv.slice(2);
+if (snapshot && !terrainPath) throw new Error('bin/health-vectors [<snapshot.sqlite> <terrain.sqlite>]');
+const before = fs.existsSync(FILE) ? JSON.parse(fs.readFileSync(FILE, 'utf8')) : { cases: [] };
+const real = snapshot ? realCases(snapshot, terrainPath) : before.cases.filter((c) => c.real);
+const cases = [...MADE_UP.map((c) => ({ ...c, last_day: LAST })), ...real]
+  .map(({ expect, ...c }) => ({ ...c, expect: healthCase(c) }));
+const head = {
+  rules_version: 'item_health_v2',
+  about: 'Golden vectors for an item\'s health (web/landscape/lib/health.js; the fork\'s ios/Capture/ItemHealth.swift). Written by bin/health-vectors from the cases in it, graded by health.js; `why` is the arithmetic, to check by hand. Both copies run every case. A changed rule is a new rules_version, made here first and copied to the fork unchanged.',
+};
+// One case per block, its lists on one line each, so a diff reads.
+const line = (v) => JSON.stringify(v);
+const block = (c) => `    {\n${Object.entries(c).map(([k, v]) => (k === 'answers' && v.length
+  ? `      "answers": [\n${v.map((a) => `        ${line(a)}`).join(',\n')}\n      ]` : `      ${line(k)}: ${line(v)}`)).join(',\n')}\n    }`;
+fs.writeFileSync(FILE, `{\n${Object.entries(head).map(([k, v]) => `  ${line(k)}: ${line(v)}`).join(',\n')},\n  "cases": [\n${cases.map(block).join(',\n')}\n  ]\n}\n`);
+for (const c of cases) console.log(`${c.expect.grade.padEnd(11)} enhanced ${String(c.expect.enhanced).padEnd(7)} active ${String(c.expect.active).padEnd(9)} ${c.name}`);
+
+// ---- The average wrong rates -----------------------------------------------------------------------
+// [wrong, right] per side.
+const RATE_ITEMS = [
+  { why: 'level 1 and level 5 are one band', id: 1, type: 'kanji', level: 1, learnt: true, hidden: false, meaning: [1, 9], reading: [2, 8] },
+  { why: 'with the one above: meaning 4 of 30, reading 2 of 30', id: 2, type: 'kanji', level: 5, learnt: true, hidden: false, meaning: [3, 17], reading: [0, 20] },
+  { why: 'level 6 starts the next band', id: 3, type: 'kanji', level: 6, learnt: true, hidden: false, meaning: [5, 5], reading: [1, 2] },
+  { why: 'hidden: not counted', id: 4, type: 'kanji', level: 2, learnt: true, hidden: true, meaning: [50, 0], reading: [50, 0] },
+  { why: 'its lesson not done: not counted', id: 5, type: 'kanji', level: 2, learnt: false, hidden: false, meaning: [50, 0], reading: [50, 0] },
+  { why: 'never asked for its reading: only the meaning counts', id: 6, type: 'kanji', level: 7, learnt: true, hidden: false, meaning: [1, 0], reading: [0, 0] },
+  { why: 'a radical has no reading, whatever the counts say', id: 7, type: 'radical', level: 3, learnt: true, hidden: false, meaning: [0, 7], reading: [1, 1] },
+  { why: 'a kana-only word is a type of its own, with no reading', id: 8, type: 'kana_vocabulary', level: 3, learnt: true, hidden: false, meaning: [2, 5], reading: [1, 1] },
+  { why: 'a word', id: 9, type: 'vocabulary', level: 60, learnt: true, hidden: false, meaning: [1, 2], reading: [2, 1] },
+];
+const rates = ratesCase(RATE_ITEMS);
+fs.writeFileSync(path.join(path.dirname(FILE), 'wrong-rates.json'), `{
+  "rules_version": "wrong_rates_v1",
+  "about": "Golden vectors for the average wrong rates (src/wrongrates.js; the fork's ios/Capture/WrongRates.swift). Written by bin/health-vectors. \`rates\` is the wrong and total answers of each type, five-level band (band 0 is levels 1 to 5) and side, over the learnt items not hidden; \`expected\` is what they predict each item gets wrong, to two places.",
+  "items": [\n${RATE_ITEMS.map((i) => `    ${line(i)}`).join(',\n')}\n  ],
+  "rates": [\n${rates.rates.map((r) => `    ${line(r)}`).join(',\n')}\n  ],
+  "expected": [\n${rates.expected.map((r) => `    ${line(r)}`).join(',\n')}\n  ]\n}\n`);

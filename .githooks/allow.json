@@ -1,0 +1,9 @@
+[
+  {"file": "test/fixtures/item-lens.json", "rule": "wanikani", "why": "made up by bin/lens-vectors: its numbers and characters pair by chance"},
+  {"file": "test/fixtures/trial-events.json", "rule": "wanikani", "why": "written by Sumi and held the same in both: one or two ids and no other WaniKani data"},
+  {"file": "test/fixtures/sheet-events.json", "rule": "wanikani", "why": "as trial-events.json"},
+  {"file": "test/fixtures/trial-vectors.json", "rule": "wanikani", "why": "as trial-events.json, and each line's hash is in it"},
+  {"file": "test/convert.test.js", "rule": "wanikani", "why": "names the ids of trial-vectors.json"},
+  {"file": "test/phase3.test.js", "rule": "wanikani", "why": "names the ids of trial-events.json"},
+  {"file": "test/subjects.test.js", "rule": "wanikani", "why": "names the ids of sheet-events.json"}
+]

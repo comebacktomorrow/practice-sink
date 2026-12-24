@@ -1,0 +1,121 @@
+#!/usr/bin/env node
+// The History page vectors both copies run for step 3 (the fork's docs/ITEM-HISTORY.md): "Mixed up
+// with" (web/landscape/lib/model.js `itemPairs`) and "Mistakes by type" (src/itemmistakes.js
+// `mistakeTypes`), here in test/itemmistakes.test.js and in the fork's ItemMistakesTest.
+//
+//   bin/item-vectors
+//       Rewrites test/fixtures/item-mistakes.json: the made-up cases below, and the real ones already
+//       in the file, worked out as the rules are now. Read the diff before committing it.
+//   bin/item-vectors <snapshot.sqlite> <terrain.sqlite>
+//       The same, with the real cases taken again from a snapshot (bin/pull).
+//
+// The real cases' mix-ups are resolved as the page resolves them up to an exact match (`resolve`,
+// prov 'match'), as the timeline's are. The answers are David's own, which he shares; WaniKani's ids
+// are not, so `renumbered` gives every item a number of this file's own.
+
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import Database from 'better-sqlite3';
+import { RULES_VERSION, mistakeTypes } from '../src/itemmistakes.js';
+import { atlasPayload, learnerPayload, levelsGranted } from '../src/landscape.js';
+import { openTerrain } from '../src/readingsplit.js';
+import { itemPairs, prepare, resolve } from '../web/landscape/lib/model.js';
+
+const FILE = path.join(path.dirname(path.dirname(fileURLToPath(import.meta.url))), 'test', 'fixtures', 'item-mistakes.json');
+const REAL = [['域', 'kanji'], ['領', 'kanji'], ['資本', 'vocabulary'], ['相', 'kanji'], ['反応', 'vocabulary'], ['岩塩', 'vocabulary']];
+
+// ---- The made-up cases ---------------------------------------------------------------------------
+const c = (enc, ax, tgt, { tx = 'x', day = '2026-10-01', prov = 'acc', s = 1 } = {}) => ({ s, tgt, ax, tx, day, enc, prov });
+const w = (enc, ax, typed, { accepted = ['さい'], tgt = null, route = null, split } = {}) => ({ enc, ax, typed, accepted, tgt, route, split });
+
+const PAIRS = [
+  { name: 'both ways, most first', why: 'item 1 was taken for 2 twice and 2 for it once (3 in all); 3 for it once',
+    id: 1, list: [c('e1', 'meaning', 2), c('e2', 'meaning', 2, { day: '2026-10-02' }), c('e3', 'reading', 1, { s: 2, tx: 'りょう' }), c('e4', 'meaning', 1, { s: 3 })] },
+  { name: 'a retry in the same encounter counts once', why: 'two tries in e1, both taken for 2: one',
+    id: 1, list: [c('e1', 'meaning', 2, { tx: 'area' }), c('e1', 'meaning', 2, { tx: 'region' })] },
+  { name: 'a tie goes to more days, then the lower id', why: '4 on two days before 2 on one; 2 before 3',
+    id: 1, list: [c('e1', 'meaning', 3), c('e2', 'meaning', 2), c('e3', 'meaning', 4), c('e4', 'meaning', 4, { day: '2026-10-05' }), c('e5', 'meaning', 3), c('e6', 'meaning', 2)] },
+  { name: 'no item named is no pair', why: 'a route or an ambiguous match has no target', id: 1, list: [{ s: 1, tgt: null, ax: 'meaning', tx: 'x', day: '2026-10-01', enc: 'e1', prov: 'route' }] },
+  { name: 'other items\' pairs are not this one\'s', why: '2 taken for 3', id: 1, list: [c('e1', 'meaning', 3, { s: 2 })] },
+];
+
+const TYPES = [
+  { name: 'an item first, then the route', why: 'an account names item 7; a typo with no item',
+    wrongs: [w('e1', 'meaning', 'seven', { tgt: 7, route: 'another_character' }), w('e2', 'meaning', 'sevne', { route: 'typo' })], context: {} },
+  { name: 'every route by its name', why: 'the fork\'s words; "as labelled" and "near miss" defer to the kana diff, and a near miss it can\'t name stays one',
+    wrongs: ['misremembered', 'near_miss', 'drew_a_blank', 'something_else', 'another_character'].map((r, i) => w(`e${i}`, 'meaning', 'x', { route: r }))
+      .concat([w('e9', 'reading', 'ざい', { route: 'as_labelled' }), w('e10', 'reading', 'さいい', { route: 'near_miss' }), w('e11', 'reading', 'のぞみ', { route: 'near_miss' })]), context: {} },
+  { name: 'a slip on the right reading', why: 'voicing, length, vowel, consonant: the first change names it',
+    wrongs: [w('e1', 'reading', 'ざい'), w('e2', 'reading', 'さいい'), w('e3', 'reading', 'さえ'), w('e4', 'reading', 'たい'), w('e5', 'reading', 'ザイ')], context: {} },
+  { name: 'another reading of the item', why: 'its kun-yomi, not accepted here; exact, so not a slip',
+    wrongs: [w('e1', 'reading', 'あたい', { accepted: ['か'] })], context: { readings: ['か', 'あたい'] } },
+  { name: 'a reading of its own kanji', why: 'ほん for 資本 (しほん): 本 on its own',
+    wrongs: [w('e1', 'reading', 'ほん', { accepted: ['しほん'] }), w('e2', 'reading', 'もと', { accepted: ['しほん'] })], context: { readings: ['しほん'], own: ['し', 'ほん', 'もと'] } },
+  { name: 'nothing says', why: 'far from every reading, and a meaning with no account',
+    wrongs: [w('e1', 'reading', 'のぞみ'), w('e2', 'meaning', 'banana')], context: {} },
+  { name: 'once per encounter and type', why: 'a retry with the same slip is one; a different type in the same encounter is another',
+    wrongs: [w('e1', 'reading', 'ざい'), w('e1', 'reading', 'ざい'), w('e1', 'reading', 'さいい'), w('e2', 'reading', 'ざい')], context: {} },
+  { name: 'the reading split last', why: 'it names what nothing else can; a slip, an item and an account all come first',
+    wrongs: [w('e1', 'reading', 'のぞみ', { split: 'Looks alike' }), w('e2', 'reading', 'ざい', { split: 'Other reading' }),
+      w('e3', 'reading', 'のぞみ', { tgt: 7, split: 'Looks alike' }), w('e4', 'reading', 'のぞみ', { route: 'near_miss', split: 'Looks alike' }),
+      w('e5', 'reading', 'のぞみ', { route: 'drew_a_blank', split: 'Looks alike' })], context: {} },
+  { name: 'several sounds', why: 'more than two changes, but still near', wrongs: [w('e1', 'reading', 'ごうぎょうでき', { accepted: ['こうきょうてき'] })], context: {} },
+];
+
+/** The real cases' inputs, from a snapshot. */
+function realCases(snapshot, terrainPath) {
+  const db = new Database(snapshot, { readonly: true, fileMustExist: true });
+  const terrain = openTerrain(terrainPath);
+  const levels = levelsGranted(db, terrain);
+  const M = prepare(atlasPayload(terrain, { levels }), learnerPayload(db, terrain, { levels }));
+  const list = resolve(M, { prov: 'match' });
+  const snap = db.prepare('SELECT json_extract(line, \'$.accepted_answers_snapshot\') FROM events WHERE id = ?').pluck();
+  const readingsOf = terrain.db.prepare('SELECT hiragana FROM subject_reading WHERE subject = ? ORDER BY position').pluck();
+  const kanjiOf = terrain.db.prepare(`SELECT r.b FROM relation r JOIN subject s ON s.id = r.b
+    WHERE r.a = ? AND r.type = 'has_component' AND s.type = 'kanji' ORDER BY r.b`).pluck();
+  const out = { pairs: [], types: [] };
+  for (const [characters, type] of REAL) {
+    const id = terrain.db.prepare('SELECT id FROM subject WHERE characters = ? AND type = ?').pluck().get(characters, type);
+    if (!M.items.has(id)) throw new Error(`${characters} (${type}) is not learnt in this snapshot`);
+    const why = `David's own, from ${path.basename(snapshot)}`;
+    out.pairs.push({ name: `${characters} (${type})`, why, real: true, id,
+      list: list.filter((x) => x.tgt && (x.s === id || x.tgt === id)).map((x) => ({ s: x.s, tgt: x.tgt, ax: x.ax, tx: x.tx, day: x.day, enc: x.enc ?? x.at, prov: x.prov })) });
+    // Every wrong answer but a forgiven one, as `resolve` would name it; one character is no match.
+    const wrongs = M.confusions.filter((x) => x.s === id && !x.fx).map((x) => {
+      const s = JSON.parse(snap.get(x.at) ?? '{}') ?? {};
+      const tgt = x.acc ? x.acc[0] : x.rt || x.self || x.one ? null : x.match?.length === 1 ? x.match[0] : null;
+      return { enc: x.enc ?? x.at, ax: x.ax, typed: x.tx, accepted: x.ax === 'reading' ? [...(s.primary ?? []), ...(s.alternate ?? [])] : [], tgt, route: x.rt || null };
+    });
+    out.types.push({ name: `${characters} (${type})`, why, real: true, wrongs,
+      context: { readings: readingsOf.all(id), own: kanjiOf.all(id).flatMap((k) => readingsOf.all(k)) } });
+  }
+  return out;
+}
+
+/** The real cases with every item numbered from 101, in the order of the ids they had. */
+function renumbered({ pairs, types }) {
+  const ids = [...new Set([...pairs.flatMap((x) => [x.id, ...x.list.flatMap((c) => [c.s, c.tgt])]), ...types.flatMap((x) => x.wrongs.map((w) => w.tgt))])]
+    .filter((id) => id !== null).sort((a, b) => a - b);
+  const own = new Map([[null, null], ...ids.map((id, i) => [id, 101 + i])]);
+  return {
+    pairs: pairs.map((x) => ({ ...x, id: own.get(x.id), list: x.list.map((c) => ({ ...c, s: own.get(c.s), tgt: own.get(c.tgt) })) })),
+    types: types.map((x) => ({ ...x, wrongs: x.wrongs.map((w) => ({ ...w, tgt: own.get(w.tgt) })) })),
+  };
+}
+
+const [snapshot, terrainPath] = process.argv.slice(2);
+if (snapshot && !terrainPath) throw new Error('bin/item-vectors [<snapshot.sqlite> <terrain.sqlite>]');
+const before = fs.existsSync(FILE) ? JSON.parse(fs.readFileSync(FILE, 'utf8')) : { pairs: [], types: [] };
+const real = renumbered(snapshot ? realCases(snapshot, terrainPath) : { pairs: before.pairs.filter((x) => x.real), types: before.types.filter((x) => x.real) });
+const pairs = [...PAIRS, ...real.pairs].map(({ expect, ...x }) => ({ ...x, expect: itemPairs(x.list, x.id).map(({ typed, ...p }) => p) }));
+const types = [...TYPES, ...real.types].map(({ expect, ...x }) => ({ ...x, expect: mistakeTypes(x.wrongs, x.context) }));
+const head = {
+  rules_version: RULES_VERSION,
+  about: 'Golden vectors for an item\'s "Mixed up with" (web/landscape/lib/model.js `itemPairs`) and "Mistakes by type" (src/itemmistakes.js `mistakeTypes`), and the fork\'s ios/Capture/ItemMistakes.swift. Written by bin/item-vectors; `why` says what each case shows. In a pair, `asked` counts encounters in which this item was taken for `other`, `taken` those in which `other` was taken for it. Both copies run every case.',
+};
+const line = (v) => JSON.stringify(v);
+const block = (x) => `    {\n${Object.entries(x).map(([k, v]) => `      ${line(k)}: ${line(v)}`).join(',\n')}\n    }`;
+fs.writeFileSync(FILE, `{\n${Object.entries(head).map(([k, v]) => `  ${line(k)}: ${line(v)}`).join(',\n')},\n  "pairs": [\n${pairs.map(block).join(',\n')}\n  ],\n  "types": [\n${types.map(block).join(',\n')}\n  ]\n}\n`);
+for (const x of pairs) console.log(`pairs ${String(x.expect.length).padStart(3)}  ${x.name}  ${x.expect.slice(0, 4).map((p) => `${p.other}:${p.asked}/${p.taken}`).join(' ')}`);
+for (const x of types) console.log(`types  ${x.name}  M ${x.expect.meaning.map((t) => `${t.item ?? t.name}×${t.n}`).join(' ')} | R ${x.expect.reading.map((t) => `${t.item ?? t.name}×${t.n}`).join(' ')}`);

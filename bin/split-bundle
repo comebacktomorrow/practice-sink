@@ -1,0 +1,39 @@
+#!/usr/bin/env node
+// The reading split's test terrain as the phone gets it: test/fixtures/reading-split-terrain.sql put
+// through src/splitbundle.js, as SQL. The fork's ReadingSplitTest runs reading-split-golden.json
+// against it; test/splitbundle.test.js keeps it in step.
+//
+//   bin/split-bundle
+//       Rewrites test/fixtures/reading-split-bundle.sql. Read the diff before committing it.
+
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import Database from 'better-sqlite3';
+import { SPLIT_DATA_VERSION, addSplitTables } from '../src/splitbundle.js';
+
+const FIXTURES = path.join(path.dirname(path.dirname(fileURLToPath(import.meta.url))), 'test', 'fixtures');
+
+export function splitBundleSql() {
+  const t = new Database(':memory:');
+  t.exec(fs.readFileSync(path.join(FIXTURES, 'reading-split-terrain.sql'), 'utf8'));
+  const b = new Database(':memory:');
+  b.exec('CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)');
+  const meta = b.prepare('INSERT INTO meta VALUES (?, ?)');
+  meta.run('split_data', SPLIT_DATA_VERSION);
+  meta.run('terrain', t.prepare("SELECT value FROM meta WHERE key = 'version'").pluck().get());
+  addSplitTables(t, b);
+  const quote = (v) => (v === null ? 'NULL' : typeof v === 'number' ? String(v) : `'${v.replaceAll("'", "''")}'`);
+  const out = ['-- Written by bin/split-bundle from reading-split-terrain.sql: do not edit.'];
+  const objects = b.prepare("SELECT type, name, sql FROM sqlite_master WHERE sql IS NOT NULL ORDER BY type DESC, name").all();
+  for (const o of objects) {
+    out.push(`${o.sql.replace(/\s+/g, ' ')};`);
+    if (o.type !== 'table') continue;
+    for (const row of b.prepare(`SELECT * FROM ${o.name}`).raw().iterate()) out.push(`INSERT INTO ${o.name} VALUES (${row.map(quote).join(', ')});`);
+  }
+  return `${out.join('\n')}\n`;
+}
+
+if (process.argv[1] && fs.realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  fs.writeFileSync(path.join(FIXTURES, 'reading-split-bundle.sql'), splitBundleSql());
+}

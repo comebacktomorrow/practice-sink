@@ -1,0 +1,19 @@
+{
+  "name": "practice-sink",
+  "private": true,
+  "description": "One SQLite database of practice events from every producer, and the analysis over it.",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "bin": {
+    "sink": "src/cli.js"
+  },
+  "scripts": {
+    "test": "node --test 'test/*.test.js'"
+  },
+  "dependencies": {
+    "better-sqlite3": "^13.0.3",
+    "qrcode-generator": "2.0.4"
+  }
+}

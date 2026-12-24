@@ -1,0 +1,12 @@
+{
+  "about": "The labels request the fork's CapturePush sends to POST /v1/labels, and the keys it reads from each label in the answer (`sourced` only matters for a reading, and a label without it counts as sourced; `part`, on a reading, is the one kanji the reading split blames, or null, for the pair screen's \"which part\" step (PAIR-SCREEN-SPEC.md); `class` only matters for a meaning, where `other_direction` replaces the phone's own label). Every optional field is filled in: each side's test checks only what this sample sets. An item with no axis is a meaning item, as older phones send them. `answer_keys` are the answer's own keys the phone reads: `unavailable` (2026-11-30, absent when every item was answered) lists the ids nothing could be asked for, the labels service or the terrain being down, so the phone records `label_unavailable` for them rather than reading the gap as no label. Kept in step by the fork's CapturePushTest.testTheLabelsRequestMatchesTheSinksContract and this repository's test/serve.test.js.",
+  "request": {
+    "learnt": [22750, 21340, 21030, 21100, 21090, 22430, 22220],
+    "items": [
+      {"id": "00000000-0000-4000-8000-00000000c001", "subject_id": 22750, "typed": "げんおそう", "axis": "reading"},
+      {"id": "00000000-0000-4000-8000-00000000c002", "subject_id": 21490, "typed": "region", "axis": "meaning"}
+    ]
+  },
+  "label_keys": ["class", "part", "sourced", "text", "version"],
+  "answer_keys": ["labels", "unavailable"]
+}

@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Landscape</title>
+<link rel="stylesheet" href="/admin/landscape/app/style.css">
+<link rel="stylesheet" href="/admin/landscape/app/views/mini.css">
+<script type="module" src="/admin/landscape/app/app.js"></script>
+</head>
+<body>
+<!-- The map fills the window; the controls float over it (David, 2026-10-05): the bar of tools,
+     Progress along the bottom, and the panel on the right (built by views/map.js). -->
+<main id="main"><p class="loading">Loading the landscape…</p></main>
+<div id="tools" class="tools float" role="toolbar" aria-label="The map's controls"></div>
+<div id="progress" class="progress float" aria-label="Progress"></div>
+<p id="newer" class="toast" hidden>New answers have arrived. <button id="loadNewer" type="button">Show them</button></p>
+</body>
+</html>

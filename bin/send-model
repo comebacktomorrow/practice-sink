@@ -1,0 +1,18 @@
+#!/bin/sh
+# Sends an on-device meaning model to the sink, for paired phones (src/meaningmodels.js):
+#   bin/send-model <directory>
+# The directory is one kanji-terrain's neural/distil/package_model.py prepared (a manifest.json
+# listing every file). It lands in $SINK_REMOTE_DATA/models/<directory name>/; the receiver reads
+# it from there on the next request, with no restart.
+set -eu
+cd "$(dirname "$0")/.."
+. bin/remote.sh
+src=${1:?usage: bin/send-model <model directory>}
+src=${src%/}
+name=$(basename "$src")
+[ -f "$src/manifest.json" ] || { echo "send-model: no manifest.json in $src" >&2; exit 1; }
+ssh "$SINK_HOST" "mkdir -p '$SINK_REMOTE_DATA/models/$name'"
+# The manifest last, so a phone never sees one listing files that haven't arrived.
+rsync -a --delete --exclude manifest.json "$src/" "$SINK_HOST:$SINK_REMOTE_DATA/models/$name/"
+rsync -a "$src/manifest.json" "$SINK_HOST:$SINK_REMOTE_DATA/models/$name/manifest.json"
+echo "send-model: $name sent"

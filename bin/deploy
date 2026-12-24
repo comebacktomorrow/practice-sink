@@ -1,0 +1,25 @@
+#!/bin/sh
+# Copies the sink's source to the server and runs bin/setup there, which builds the images, runs
+# the tests inside them, and restarts the receiver and the labels service on the new code (the
+# receiver rebuilds its counts itself when their schema changed). Only the files the images need
+# are sent; nothing from data/, inbox/ or node_modules/ ever is.
+set -eu
+cd "$(dirname "$0")/.."
+. bin/remote.sh
+# A list that is named must be there: without it the image would have custody off.
+if [ -n "${SINK_ALLOCATION:-}" ] && [ ! -f "$SINK_PRIVATE/$SINK_ALLOCATION" ]; then
+  echo "no allocation list at $SINK_PRIVATE/$SINK_ALLOCATION: nothing was sent" >&2
+  exit 1
+fi
+ssh "$SINK_HOST" "mkdir -p '$SINK_REMOTE_DIR'"
+rsync -a --delete --relative \
+  Dockerfile .dockerignore compose.yaml package.json package-lock.json src web vendor test bin/setup \
+  embedder/Dockerfile embedder/requirements.txt embedder/labels.py embedder/test_labels.py \
+  "$SINK_HOST:$SINK_REMOTE_DIR/"
+if [ -n "${SINK_ALLOCATION:-}" ]; then
+  ssh "$SINK_HOST" "mkdir -p '$SINK_REMOTE_DIR/private'"
+  rsync -a "$SINK_PRIVATE/$SINK_ALLOCATION" "$SINK_HOST:$SINK_REMOTE_DIR/private/custody-allocation.json"
+  # The sink runs as another account than the image's root, so the copy must be readable by all.
+  ssh "$SINK_HOST" "chmod 644 '$SINK_REMOTE_DIR/private/custody-allocation.json'"
+fi
+ssh "$SINK_HOST" "cd '$SINK_REMOTE_DIR' && bin/setup --data '$SINK_REMOTE_DATA'"

@@ -1,0 +1,68 @@
+#!/usr/bin/env node
+// The bundle's link masks (src/meaningbundle.js link_types) for a few items, with what
+// the sink's lens makes of each neighbour: its kinds of link and its ring (strength). The fork's
+// ItemLensTest decodes the same masks and classifies the same neighbours, so its lens on a bundle
+// with link_types matches the sink's lens kind for kind and ring for ring.
+//
+//   bin/link-vectors
+//       Writes test/fixtures/bundle-links.json, from the made-up subjects of
+//       test/fixtures/terrain-format-fixture.sql, with every fourth one not learnt. A real terrain's
+//       links come from WaniKani, so they never go in this repository.
+
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import Database from 'better-sqlite3';
+import { atlasPayload, learnerPayload, levelsGranted } from '../src/landscape.js';
+import { LINK_TYPES, LINKS_VERSION, linkMasks } from '../src/meaningbundle.js';
+import { openDatabase } from '../src/db.js';
+import { openTerrain } from '../src/readingsplit.js';
+import { KINDS, prepare } from '../web/landscape/lib/model.js';
+
+const FIXTURES = path.join(path.dirname(path.dirname(fileURLToPath(import.meta.url))), 'test', 'fixtures');
+const FILE = path.join(FIXTURES, 'bundle-links.json');
+const ITEMS = [['上げる', 'vocabulary'], ['外す', 'vocabulary'], ['上', 'kanji']];
+const KEYS = KINDS.map((k) => k.key);
+
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'link-vectors-'));
+const terrainPath = path.join(dir, 'terrain.sqlite');
+const made = new Database(terrainPath);
+made.exec(fs.readFileSync(path.join(FIXTURES, 'terrain-format-fixture.sql'), 'utf8'));
+const subjects = made.prepare('SELECT id, characters, type FROM subject ORDER BY id').all();
+made.close();
+const db = openDatabase(path.join(dir, 'sink.sqlite'), { tz: 'UTC' });
+db.prepare("INSERT INTO meta (key, value) VALUES ('wk_levels_granted', '60')").run();
+const learn = db.prepare("INSERT INTO learnt_ref (subject_id, started_at, srs_stage) VALUES (?, '2026-01-01T00:00:00.000Z', 5)");
+subjects.forEach((s, i) => {
+  if (i % 4 || ITEMS.some(([c, t]) => s.characters === c && s.type === t)) learn.run(s.id);
+});
+const terrain = openTerrain(terrainPath);
+const levels = levelsGranted(db, terrain);
+const M = prepare(atlasPayload(terrain, { levels }), learnerPayload(db, terrain, { levels }));
+const t = new Database(terrainPath, { readonly: true });
+const masks = linkMasks(t);
+const cases = ITEMS.map(([characters, type]) => {
+  const id = t.prepare('SELECT id FROM subject WHERE characters = ? AND type = ?').pluck().get(characters, type);
+  const pairs = [];
+  for (const [key, mask] of masks) {
+    const [a, b] = key.split(':').map(Number);
+    if (a === id || b === id) pairs.push([a === id ? b : a, mask]);
+  }
+  pairs.sort((x, y) => x[0] - y[0]);
+  const items = Object.fromEntries(pairs.map(([o]) => [o, { word: ['vocabulary', 'kana_vocabulary'].includes(M.item(o)?.t), learnt: M.learnt.has(o) }]));
+  const expect = M.neighbours(id).filter((n) => M.learnt.has(n.id)).map((n) => {
+    const kinds = [...new Set(n.types.map((x) => M.kindOf(x, id, n.id)))].filter((k) => KEYS.includes(k))
+      .sort((x, y) => KEYS.indexOf(x) - KEYS.indexOf(y));
+    return { id: n.id, kinds, ring: Math.min(kinds.length, 3) };
+  }).sort((x, y) => x.id - y.id);
+  return { name: `${characters} (${type})`, id, word: type !== 'kanji', pairs, items, expect };
+});
+const out = { links_version: LINKS_VERSION, link_types: LINK_TYPES,
+  about: 'Bundle link masks (src/meaningbundle.js link_types) for three made-up items, and the sink lens\'s kinds and ring for each learnt neighbour. Written by bin/link-vectors; the fork\'s ItemLensTest runs it.', cases };
+fs.writeFileSync(FILE, `${JSON.stringify(out)}\n`);
+for (const c of cases) console.log(`${c.name}: ${c.pairs.length} pairs, ${c.expect.length} learnt neighbours, ${c.expect.filter((e) => e.ring > 1).length} linked two ways or more`);
+db.close();
+t.close();
+terrain.db.close();
+fs.rmSync(dir, { recursive: true, force: true });

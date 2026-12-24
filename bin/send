@@ -1,0 +1,10 @@
+#!/bin/sh
+# Sends export files to the sink's inbox and imports them. Each file is archived on the server
+# (exports/, named by its hash) before the inbox copy is removed.
+#   bin/send capture-2026-09-23.jsonl [more.jsonl ...]
+set -eu
+[ $# -gt 0 ] || { echo "usage: bin/send <file.jsonl>..." >&2; exit 2; }
+cd "$(dirname "$0")/.."
+. bin/remote.sh
+scp -q "$@" "$SINK_HOST:$SINK_REMOTE_DATA/inbox/"
+ssh "$SINK_HOST" "cd '$SINK_REMOTE_DIR' && docker compose run --rm -T sink import-inbox"

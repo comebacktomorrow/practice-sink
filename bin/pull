@@ -1,0 +1,13 @@
+#!/bin/sh
+# Copies a consistent snapshot of the database to ./data/ for analysis on the Mac. Never read the
+# live file over a network share (BRIEF.md §8a); this is the copy to work from.
+set -eu
+cd "$(dirname "$0")/.."
+. bin/remote.sh
+stamp=$(date -u +%Y%m%dT%H%M%SZ)
+# The container's own message goes to stderr, so stdout carries only the local path.
+ssh "$SINK_HOST" "cd '$SINK_REMOTE_DIR' && docker compose run --rm -T sink snapshot /data/snapshots/sink-$stamp.sqlite" >&2
+mkdir -p data
+scp -q "$SINK_HOST:$SINK_REMOTE_DATA/snapshots/sink-$stamp.sqlite" "data/sink-$stamp.sqlite"
+ssh "$SINK_HOST" "rm -f '$SINK_REMOTE_DATA/snapshots/sink-$stamp.sqlite'"
+echo "data/sink-$stamp.sqlite"

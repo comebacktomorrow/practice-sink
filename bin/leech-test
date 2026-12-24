@@ -1,0 +1,114 @@
+#!/usr/bin/env node
+// The leech scores' pre-registered comparison (docs/proposals/LEECH-SCORE.md §4). Runs on the Mac,
+// on snapshots from bin/pull; writes only under data/leech-test/ (git-ignored: David's data).
+//
+//   bin/leech-test freeze <snapshot.sqlite> <terrain.sqlite>
+//       Every learnt item's standard, enhanced and active scores at the cut (the snapshot's last
+//       answer day), to data/leech-test/cut-<day>.json; prints the file's sha256 for the record.
+//   bin/leech-test evaluate <cut.json> <later-snapshot.sqlite> <terrain.sqlite>
+//       The test, as registered; refuses until the later snapshot covers the whole period.
+
+import { createHash } from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import Database from 'better-sqlite3';
+import { learnerPayload, levelsGranted } from '../src/landscape.js';
+import { auc, aucDifference, DAMP, enhancedLeech, standardLeech } from '../src/leech.js';
+import { openTerrain } from '../src/readingsplit.js';
+import { weigher } from '../web/landscape/lib/weather.js';
+
+const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
+// LEECH_TEST_OUT puts a cut somewhere else: bin/convert's checks make cuts they compare and throw away.
+const OUT = process.env.LEECH_TEST_OUT || path.join(root, 'data', 'leech-test');
+const PERIOD_DAYS = 28;      // §4: the four weeks after the cut
+const MIN_ANSWERS = 2;       // §4: an item counts if answered at least twice in the period
+const sha = (file) => createHash('sha256').update(fs.readFileSync(file)).digest('hex');
+const addDays = (day, n) => new Date(Date.parse(`${day}T00:00:00Z`) + n * 864e5).toISOString().slice(0, 10);
+
+function load(snapshot, terrainPath) {
+  const db = new Database(snapshot, { readonly: true, fileMustExist: true });
+  const terrain = openTerrain(terrainPath);
+  const p = learnerPayload(db, terrain, { levels: levelsGranted(db, terrain) });
+  const lifetime = new Map(db.prepare('SELECT * FROM lifetime_ref').all().map((r) => [r.subject_id, r]));
+  return { db, p, lifetime };
+}
+
+function freeze(snapshot, terrainPath) {
+  const { p, lifetime } = load(snapshot, terrainPath);
+  const answers = p.answers.map(([day, s, ax, ctx, o, n]) => ({ day, s, ax, ctx, o, n }));
+  const cut = answers.reduce((m, a) => (a.day > m ? a.day : m), '');
+  const M = { answers, stages: p.stages, encStage: p.encStage, item: (id) => p.items[id] ?? null };
+  // Active: the item's mistakes, each worn down as the arrows' SRS pace wears it (leech curve, time
+  // over its SRS interval): §2.3.
+  const weigh = weigher(M, { win: 'srs', playhead: cut, fall: 'leech', fade: '1' });
+  const active = new Map();
+  for (const a of answers) {
+    if (a.ctx !== 'normal' || a.o !== 'wrong') continue;
+    active.set(a.s, (active.get(a.s) ?? 0) + weigh.wrong(a.day, a.s, a.ax) * a.n);
+  }
+  const items = {};
+  for (const [id, it] of Object.entries(p.items)) {
+    const r = lifetime.get(Number(id));
+    if (!r) continue;
+    items[id] = {
+      standard: standardLeech(r), enhanced: enhancedLeech(r), active: Math.round((active.get(Number(id)) ?? 0) * 1e4) / 1e4,
+      stage: it.st ?? null, passed: Boolean(it.pa), burned: Boolean(it.bu),
+    };
+  }
+  fs.mkdirSync(OUT, { recursive: true });
+  const file = path.join(OUT, `cut-${cut}.json`);
+  if (fs.existsSync(file)) throw new Error(`${file} exists: a cut is made once`);
+  fs.writeFileSync(file, `${JSON.stringify({
+    cut, period: [addDays(cut, 1), addDays(cut, PERIOD_DAYS)], damp: DAMP,
+    snapshot: { file: path.basename(snapshot), sha256: sha(snapshot) }, terrain: path.basename(terrainPath),
+    made: new Date().toISOString(), items,
+  })}\n`);
+  const n = Object.values(items);
+  console.log(`${file}\n  sha256 ${sha(file)}\n  cut ${cut}; period ${addDays(cut, 1)} .. ${addDays(cut, PERIOD_DAYS)}`);
+  console.log(`  ${n.length} items; leeches at 1 (passed, not burned): standard ${n.filter((x) => x.standard >= 1 && x.passed && !x.burned).length}, enhanced ${n.filter((x) => x.enhanced >= 1 && x.passed && !x.burned).length}`);
+}
+
+function evaluate(cutFile, snapshot, terrainPath) {
+  const frozen = JSON.parse(fs.readFileSync(cutFile, 'utf8'));
+  const { p } = load(snapshot, terrainPath);
+  const [from, to] = frozen.period;
+  const last = p.answers.reduce((m, a) => (a[0] > m ? a[0] : m), '');
+  if (last < to) throw new Error(`the snapshot's answers end ${last}; the period runs to ${to}: not yet`);
+  const answered = new Map(); const wrong = new Map();
+  for (const [day, s, , ctx, o, n] of p.answers) {
+    if (day < from || day > to || ctx !== 'normal' || (o !== 'ok' && o !== 'wrong')) continue;
+    answered.set(s, (answered.get(s) ?? 0) + n);
+    if (o === 'wrong') wrong.set(s, (wrong.get(s) ?? 0) + n);
+  }
+  // §4: items with both scores, not burned at the cut, answered at least twice in the period.
+  const rows = Object.entries(frozen.items)
+    .filter(([id, x]) => x.standard !== null && x.enhanced !== null && !x.burned && (answered.get(Number(id)) ?? 0) >= MIN_ANSWERS)
+    .map(([id, x]) => ({ ...x, failed: (wrong.get(Number(id)) ?? 0) > 0 }));
+  const failed = rows.map((r) => r.failed);
+  const rank = (vals) => { const order = vals.map((v, i) => [v, i]).sort((a, b) => a[0] - b[0]); const out = []; order.forEach(([, i], k) => { out[i] = k; }); return out; };
+  const std = rows.map((r) => r.standard); const enh = rows.map((r) => r.enhanced); const act = rows.map((r) => r.active);
+  const re = rank(enh); const ra = rank(act);
+  const combined = rows.map((_, i) => (re[i] + ra[i]) / 2);
+  const primary = aucDifference(std, enh, failed);
+  console.log(`cut ${frozen.cut} (${path.basename(cutFile)}, sha256 ${sha(cutFile).slice(0, 16)}); period ${from} .. ${to}`);
+  console.log(`${rows.length} items, ${failed.filter(Boolean).length} missed at least once`);
+  console.log(`primary: AUC standard ${auc(std, failed).toFixed(3)}, enhanced ${auc(enh, failed).toFixed(3)}; difference ${primary.diff.toFixed(3)} [${primary.lo.toFixed(3)}, ${primary.hi.toFixed(3)}]`);
+  const verdict = primary.diff >= 0.02 && primary.lo > 0 ? 'enhanced is better (by the registered rule)'
+    : primary.hi < 0 ? 'enhanced is worse' : 'no difference shown (the interval includes 0, or the gain is under 0.02)';
+  console.log(`verdict: ${verdict}`);
+  console.log(`secondary: AUC active ${auc(act, failed)?.toFixed(3)}, enhanced and active (mean rank) ${auc(combined, failed)?.toFixed(3)}`);
+  for (const [name, key] of [['standard', 'standard'], ['enhanced', 'enhanced']]) {
+    const listed = rows.filter((r) => r[key] >= 1 && r.passed);
+    const hit = listed.filter((r) => r.failed).length;
+    console.log(`  ${name} leech list (1 or more, passed): ${listed.length} items, ${hit} missed (precision ${(hit / Math.max(1, listed.length)).toFixed(2)}, recall ${(hit / Math.max(1, failed.filter(Boolean).length)).toFixed(2)})`);
+  }
+}
+
+const [cmd, ...args] = process.argv.slice(2);
+if (cmd === 'freeze' && args.length === 2) freeze(...args);
+else if (cmd === 'evaluate' && args.length === 3) evaluate(...args);
+else {
+  console.error('usage: bin/leech-test freeze <snapshot.sqlite> <terrain.sqlite> | evaluate <cut.json> <snapshot.sqlite> <terrain.sqlite>');
+  process.exit(2);
+}

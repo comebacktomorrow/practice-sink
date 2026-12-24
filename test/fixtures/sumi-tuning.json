@@ -1,0 +1,37 @@
+{
+  "none": { "api": "sumi-tuning", "version": 1, "tuning": null, "checks": null },
+  "current": {
+    "api": "sumi-tuning", "version": 1,
+    "tuning": {
+      "id": 1, "name": "working draft \\ recall", "note": "shape, turn, short",
+      "at": "2026-10-19T10:00:00.000Z", "madeCurrentAt": "2026-10-19T12:00:00.000Z", "judgeVersion": 2,
+      "knobs": { "recall": { "angle": 15, "shape": 0.028, "short": 0.68 }, "form": { "align": 6 } }
+    },
+    "checks": {
+      "id": 1, "name": "working draft \\ recall", "note": "shape, turn, short",
+      "at": "2026-10-19T10:00:00.000Z", "madeCurrentAt": "2026-10-19T12:00:00.000Z", "judgeVersion": 2,
+      "knobs": { "recall": { "angle": 15, "shape": 0.028, "short": 0.68 }, "form": { "align": 6 } }
+    }
+  },
+  "apart": {
+    "api": "sumi-tuning", "version": 1,
+    "tuning": {
+      "id": 2, "name": "looser recall", "note": null,
+      "at": "2026-11-16T09:00:00.000Z", "madeCurrentAt": "2026-11-16T09:05:00.000Z", "judgeVersion": 2,
+      "knobs": { "recall": { "angle": 18, "shape": 0.032, "short": 0.6 } }
+    },
+    "checks": {
+      "id": 1, "name": "working draft \\ recall", "note": "shape, turn, short",
+      "at": "2026-10-19T10:00:00.000Z", "madeCurrentAt": "2026-10-19T12:00:00.000Z", "judgeVersion": 2,
+      "knobs": { "recall": { "angle": 15, "shape": 0.028, "short": 0.68 }, "form": { "align": 6 } }
+    }
+  },
+  "beforeChecks": {
+    "api": "sumi-tuning", "version": 1,
+    "tuning": {
+      "id": 1, "name": "working draft \\ recall", "note": "shape, turn, short",
+      "at": "2026-10-19T10:00:00.000Z", "madeCurrentAt": "2026-10-19T12:00:00.000Z", "judgeVersion": 2,
+      "knobs": { "recall": { "angle": 15, "shape": 0.028, "short": 0.68 }, "form": { "align": 6 } }
+    }
+  }
+}

@@ -1,0 +1,5 @@
+# Pinned to the versions that made the terrain's vectors (its recipe records them); a different
+# version is a different recipe, and the start-up check would say so.
+numpy==2.5.3
+onnxruntime==1.30.0
+tokenizers==0.23.2

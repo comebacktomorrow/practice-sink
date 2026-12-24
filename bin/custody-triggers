@@ -1,0 +1,96 @@
+#!/usr/bin/env node
+// The candidate custody triggers, counted on a snapshot (docs/proposals/LEECH-CUSTODY.md, D1).
+// Read-only; writes nothing. Run it on each new snapshot from bin/pull while the warm-up matures.
+//
+//   bin/custody-triggers <snapshot.sqlite>
+//
+// THE WARM-UP (David, 2026-10-08): a count of failures starts at the capture and is never seeded
+// from lifetime totals, so custody fills as evidence arrives rather than all at once. Which means a
+// rule's rate in its first weeks is an UNDERcount by design — read the second-half rate, and watch
+// it across snapshots until it stops rising.
+//
+// A REVIEW is one subject in one session, in the normal context only (no practice, retries,
+// primed or skipped answers): the event WaniKani grades. It failed if any answer in it was wrong.
+// Where it lands is WaniKani's rule (knowledge.wanikani.com, "SRS stages"):
+//   stage − ⌈wrong ÷ 2⌉ × (2 at Guru or above, else 1), never below 1.
+// THE TROUGH is an item that has passed (reached Guru once) and fallen to Guru 1 or below. It
+// leaves on a correct review at Guru 1, which is what takes it to Guru 2.
+//
+// The rules:
+//   A  any fall into the trough            (the first proposal; too wide)
+//   B  a second failure while in it
+//   C  a fall from Master or above
+//   E  a third failure while in it          (David's "number of failures at that level")
+// Not counted: a fall plus a leech score. The daily streaks that score needs exist only from
+// 2026-10-07, and a fall resets the streak, so the score is undefined at the moment it would be read.
+//
+// Limits: reviews done outside the fork are not captured, so every rate is a floor.
+
+import Database from 'better-sqlite3';
+import { ANSWER_KINDS_SQL, asAnswer } from '../src/answers.js';
+
+const file = process.argv[2];
+if (!file) {
+  console.error('usage: bin/custody-triggers <snapshot.sqlite>');
+  process.exit(2);
+}
+const db = new Database(file, { readonly: true, fileMustExist: true });
+const passedAt = new Map(db.prepare('SELECT subject_id, passed_at FROM learnt_ref').all().map((r) => [r.subject_id, r.passed_at]));
+
+// Layer 0, deliberately: this is an analysis over a copy, not a routine path. An answer stored as a
+// trial is read as the answer it is (src/answers.js).
+const reviews = new Map();
+for (const { line } of db.prepare(`SELECT line FROM events WHERE ${ANSWER_KINDS_SQL} AND producer != 'sumi' ORDER BY ts`).iterate()) {
+  const e = asAnswer(JSON.parse(line));
+  if (!e) continue;
+  const st = e.assignment?.srs_stage;
+  if (e.context !== 'normal' || !st || !e.session_id) continue;
+  const key = `${e.subject_id}|${e.session_id}`;
+  let r = reviews.get(key);
+  if (!r) reviews.set(key, (r = { sid: e.subject_id, st, ts: e.ts, wrong: 0, type: null }));
+  if (e.is_correct === false) r.wrong += 1;
+  r.type ||= e.subject_ref?.type ?? null;
+}
+const list = [...reviews.values()].sort((a, b) => (a.ts < b.ts ? -1 : 1));
+if (!list.length) {
+  console.log('no captured reviews with a stage');
+  process.exit(0);
+}
+
+const lands = (st, wrong) => Math.max(1, st - Math.ceil(wrong / 2) * (st >= 5 ? 2 : 1));
+const hadPassed = (r) => r.st >= 5 || (passedAt.get(r.sid) ?? '9') < r.ts;
+const RULES = ['A fall to <=G1', 'B second fall', 'C fall from Master+', 'E 3 fails in trough'];
+const entered = Object.fromEntries(RULES.map((k) => [k, new Map()]));   // rule -> sid -> day
+const type = new Map();
+const trough = new Map();                                                // sid -> failures since falling
+const enter = (rule, sid, day) => { if (!entered[rule].has(sid)) entered[rule].set(sid, day); };
+
+for (const r of list) {
+  if (r.type) type.set(r.sid, r.type);
+  if (r.st >= 6 || (r.st === 5 && !r.wrong)) trough.delete(r.sid);
+  if (!r.wrong || !hadPassed(r) || lands(r.st, r.wrong) > 5) continue;
+  const day = r.ts.slice(0, 10);
+  const before = trough.get(r.sid) ?? 0;
+  enter(RULES[0], r.sid, day);
+  if (before >= 1) enter(RULES[1], r.sid, day);
+  if (r.st >= 7) enter(RULES[2], r.sid, day);
+  if (before >= 2) enter(RULES[3], r.sid, day);
+  trough.set(r.sid, before + 1);
+}
+
+const days = [...new Set(list.map((r) => r.ts.slice(0, 10)))].sort();
+const span = (from, to) => Math.round((Date.parse(to) - Date.parse(from)) / 864e5) + 1;
+const total = span(days[0], days.at(-1));
+const mid = days[Math.floor(days.length / 2)];
+const half = span(mid, days.at(-1));
+const pool = db.prepare('SELECT COUNT(*) AS n FROM learnt_ref WHERE passed_at IS NOT NULL AND burned_at IS NULL AND srs_stage BETWEEN 1 AND 5').get().n;
+
+console.log(`capture ${days[0]}..${days.at(-1)}, ${total} days, ${list.length} reviews; ${pool} passed items in the trough now\n`);
+console.log(`${'rule'.padEnd(22)} items  /week  kanji  second half /week   entries by day`);
+for (const rule of RULES) {
+  const m = entered[rule];
+  const kanji = [...m.keys()].filter((s) => type.get(s) === 'kanji').length;
+  const late = [...m.values()].filter((d) => d >= mid).length;
+  const byDay = days.map((d) => [...m.values()].filter((x) => x === d).length).join(' ');
+  console.log(`${rule.padEnd(22)} ${String(m.size).padStart(5)} ${(m.size / total * 7).toFixed(1).padStart(6)} ${String(kanji).padStart(6)} ${(late / half * 7).toFixed(1).padStart(18)}   ${byDay}`);
+}

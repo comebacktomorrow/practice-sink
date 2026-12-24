@@ -1,0 +1,91 @@
+# The sink on a home server. Nothing here is long-running in v0: `docker compose up`
+# imports whatever is in the inbox and exits, and every other command is a one-off
+# `docker compose run --rm sink <command>`.
+#
+# v0 has no network at all. Files arrive by scp into the inbox in the data directory, so there is nothing
+# to publish and nothing to reach. When stage 7 push arrives (M4), this changes, and the port is
+# bound to one chosen LAN address, never all interfaces.
+
+name: practice-sink
+
+services:
+  sink:
+    build: .
+    image: practice-sink:local
+    # The account the data belongs to (bin/setup writes both), so its files stay ordinary to it.
+    user: "${SINK_UID:-1000}:${SINK_GID:-1000}"
+    environment:
+      SINK_DATA: /data
+      SINK_TZ: ${SINK_TZ:-Australia/Brisbane}
+    volumes:
+      # Only the sink's own data directory is mounted (bin/setup writes where it is).
+      - ${SINK_DATA_HOST:-./data}:/data
+    network_mode: none
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+
+  # Stage 7 push (the fork's PLAN.md). The only long-running service and the only one with a
+  # network, so it is opt-in twice: it starts only with `--profile receiver`, and it listens on
+  # loopback, unreachable from anywhere, until SINK_BIND names the one LAN address to publish on.
+  # Never all interfaces. It needs /data/push-token (`sink push-token`) and refuses to start without.
+  receiver:
+    profiles: ["receiver"]
+    build: .
+    image: practice-sink:local
+    command: ["serve"]
+    user: "${SINK_UID:-1000}:${SINK_GID:-1000}"
+    environment:
+      SINK_DATA: /data
+      SINK_TZ: ${SINK_TZ:-Australia/Brisbane}
+      SINK_PORT: "8787"
+      # The address phones are given when they pair from the token page (/admin).
+      SINK_PUBLIC_URL: ${SINK_PUBLIC_URL:-}
+      SINK_LABELS_URL: http://labels:8790
+    volumes:
+      - ${SINK_DATA_HOST:-./data}:/data
+    networks: [default, labels]
+    ports:
+      - "${SINK_BIND:-127.0.0.1}:${SINK_PUBLISH_PORT:-8787}:8787"
+    restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+
+  # Meaning labels for the phone's summary (embedder/labels.py): the terrain's language model and
+  # its vectors. Reachable only from the receiver, on a network with no way out; it publishes
+  # nothing. Reads the terrain file and the model's files, read-only, from their own directory on
+  # the dataset (README.md, "Labels").
+  labels:
+    profiles: ["receiver"]
+    build: ./embedder
+    image: practice-sink-labels:local
+    user: "${SINK_UID:-1000}:${SINK_GID:-1000}"
+    environment:
+      TERRAIN_FILE: /terrain/terrain.sqlite
+      MODEL_DIR: /terrain/model
+      PORT: "8790"
+    volumes:
+      - ${SINK_TERRAIN_HOST:-./data/terrain}:/terrain:ro
+    networks: [labels]
+    restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+
+networks:
+  labels:
+    internal: true
+

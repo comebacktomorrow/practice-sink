@@ -1,0 +1,62 @@
+#!/usr/bin/env node
+// Converts a store to the `trial` shape (japanese-apps docs/MIGRATION-PLAN.md, step S3), then runs
+// the plan's §5 checks against the old store. Runs on a copy (bin/pull), never on the live file;
+// the old file is only read. See src/convert.js for what is copied and what is rewritten.
+//
+//   bin/convert OLD NEW [--terrain T.sqlite] [--cut CUT.json] [--now ISO]
+//       Converts OLD into NEW (created if missing; a NEW that already holds events gets only what
+//       it lacks), writes the meta.trial_swap marker, rebuilds Layer 1, then checks.
+//   bin/convert --check OLD NEW [--terrain T.sqlite] [--cut CUT.json] [--now ISO]
+//       The checks alone.
+//
+// --terrain enables the checks that need one (the Sumi feed, the leech cut, the landscape's
+// answers); --cut also compares the cut made on NEW with a registered cut file. --now fixes the
+// feed's and the payload's clock (default: now). Exits 1 when a check fails or a line clashes.
+
+import { convertStore, verifyConversion } from '../src/convert.js';
+
+const argv = process.argv.slice(2);
+const flags = {};
+const files = [];
+let checkOnly = false;
+for (let i = 0; i < argv.length; i += 1) {
+  if (argv[i] === '--check') checkOnly = true;
+  else if (['--terrain', '--cut', '--now'].includes(argv[i]) && argv[i + 1]) flags[argv[i].slice(2)] = argv[++i];
+  else files.push(argv[i]);
+}
+if (files.length !== 2) {
+  console.error('usage: bin/convert [--check] OLD NEW [--terrain T.sqlite] [--cut CUT.json] [--now ISO]');
+  process.exit(2);
+}
+const [oldPath, newPath] = files;
+const now = flags.now ? new Date(flags.now) : new Date();
+let failed = false;
+
+if (!checkOnly) {
+  const c = convertStore(oldPath, newPath, { now });
+  console.log(`${oldPath} -> ${newPath}`);
+  console.log(`  events: ${c.events} read, ${c.inserted} added, ${c.already} already held` +
+    (c.clashes.length ? `, ${c.clashes.length} CLASHES (an id NEW holds with other content; kept in conflicts)` : ''));
+  console.log(`  converted: ${c.converted.answer} answers, ${c.converted.writing} writings; ${c.copied} other events as they were`);
+  const ch = c.chars;
+  console.log(`  writings' char to subject_id (kanji only): ${ch.named} already named one, ${ch.resolved} resolved, ` +
+    `${ch.not_a_kanji} no kanji with that character, ${ch.ambiguous} more than one, ${ch.no_char} no char`);
+  console.log(`  tables copied: ${Object.entries(c.tables).map(([t, n]) => `${t} ${n}`).join(', ')}`);
+  console.log(`  meta.trial_swap ${c.trial_swap}; Layer 1 rebuilt from ${c.rebuilt} events; old-shaped lines left: ${c.legacy_left}`);
+  if (c.clashes.length) {
+    console.log(`  clashing ids: ${c.clashes.slice(0, 10).join(', ')}${c.clashes.length > 10 ? ', ...' : ''}`);
+    failed = true;
+  }
+}
+
+const results = await verifyConversion(oldPath, newPath, { terrain: flags.terrain ?? null, cut: flags.cut ?? null, now });
+console.log('\nchecks (MIGRATION-PLAN.md §5):');
+for (const r of results) {
+  const mark = r.ok === null ? 'skip' : r.ok ? 'ok  ' : 'FAIL';
+  console.log(`  ${mark} ${r.check}`);
+  if (r.ok === false || (r.detail && r.ok === null)) console.log(`       ${JSON.stringify(r.detail)}`);
+  if (r.ok === false) failed = true;
+}
+console.log(`\n${results.filter((r) => r.ok).length} passed, ${results.filter((r) => r.ok === false).length} failed, ` +
+  `${results.filter((r) => r.ok === null).length} skipped`);
+process.exit(failed ? 1 : 0);

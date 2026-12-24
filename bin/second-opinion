@@ -1,0 +1,88 @@
+#!/usr/bin/env node
+// A second opinion on a batch (CHECKING.md §3.7; src/opinion.js). Runs on the Mac: fetches the
+// batch's evidence from the sink (`report opinion-packets`), asks the local model which item each
+// wrong answer was, and prints only where it names a different item from David's account. Since
+// 2026-11-15 (japanese-apps D32, D33) readings are reported apart from meanings, and the rule
+// audit's flags are set beside the model's disagreements for the three-batch comparison.
+//
+//   bin/second-opinion [--since TS] [--until TS]
+//
+// The model is the one served on this Mac (SECOND_OPINION_URL, default http://127.0.0.1:8080/v1;
+// SECOND_OPINION_MODEL, default the server's first model). Nothing goes anywhere else: the evidence
+// comes over ssh from the sink and is sent only to that address, which must be loopback.
+// Thinking is off (about 5 s an answer); SECOND_OPINION_THINK=1 turns it on and prints the
+// reasoning for each disagreement (about 3 minutes an answer, and the server may cut a request off).
+
+import { execFileSync } from 'node:child_process';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { parseChoice, promptFor, report } from '../src/opinion.js';
+
+const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
+const BASE = process.env.SECOND_OPINION_URL ?? 'http://127.0.0.1:8080/v1';
+const THINK = process.env.SECOND_OPINION_THINK === '1';
+if (!['127.0.0.1', 'localhost', '[::1]'].includes(new URL(BASE).hostname)) {
+  console.error(`second-opinion: ${BASE} is not this Mac; the evidence stays here`);
+  process.exit(2);
+}
+
+const args = process.argv.slice(2);
+const json = execFileSync(path.join(root, 'bin', 'sink'), ['report', 'opinion-packets', ...args],
+  { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+const batch = JSON.parse(json);
+if (batch.packets.length === 0) {
+  console.log('no wrong answers accounted with an item in this batch');
+  process.exit(0);
+}
+
+let model = process.env.SECOND_OPINION_MODEL;
+try {
+  model ??= (await (await fetch(`${BASE}/models`)).json()).data[0].id;
+} catch {
+  console.error(`second-opinion: no model server at ${BASE}. Start the local model server (or set SECOND_OPINION_URL), then run this again.`);
+  process.exit(2);
+}
+
+const choices = {};
+const reasoning = {};
+for (const [i, p] of batch.packets.entries()) {
+  const res = await fetch(`${BASE}/chat/completions`, {
+    method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ model, temperature: 0, max_tokens: THINK ? 3000 : 60,
+      chat_template_kwargs: { enable_thinking: THINK }, messages: promptFor(p) }),
+  });
+  const message = res.ok ? (await res.json()).choices[0].message : {};
+  choices[p.id] = parseChoice(message.content, p);
+  reasoning[p.id] = message.reasoning_content ?? null;
+  process.stderr.write(`\r${i + 1}/${batch.packets.length}`);
+}
+process.stderr.write('\n');
+
+const names = new Map(batch.packets.flatMap((p) => p.candidates.map((c) => [c.subject, c.text.split(' ')[0]])));
+const r = report(batch, choices, (id) => names.get(id) ?? `#${id}`);
+const show = (d) => {
+  console.log(`\n  ${d.ts}  ${d.asked.split(':')[0]} ${d.axis} "${d.typed}"`);
+  console.log(`    David: ${d.david.join(', ')}${d.inCandidates ? '' : ' (not among the candidates: found by search)'}`);
+  console.log(`    model: ${d.model}${d.label ? `    label shown: ${d.label}` : ''}`);
+  if (d.ruleFlagged) console.log('    the rule audit flags it too');
+  if (THINK && reasoning[d.id]) console.log(`    reasoning: ${reasoning[d.id].slice(-600).replace(/\n+/g, ' ')}`);
+};
+const count = (x) => `${x.asked} wrong answers accounted with an item: ${x.agree} agree, ${x.differ.length} differ, ${x.unanswered} no answer`;
+console.log(`second opinion: ${model}, ${batch.since} .. ${batch.until}, terrain ${batch.terrain}`);
+console.log(`\nmeaning: ${count(r.meaning)}`);
+for (const d of r.meaning.differ) show(d);
+// D33: the reading prompt has never been scored items-only, so its disagreements are shown apart and
+// left out of the count above.
+if (r.reading.asked) {
+  console.log(`\nreading, apart (D33: this prompt has not been tested items-only; weigh these lightly): ${count(r.reading)}`);
+  for (const d of r.reading.differ) show(d);
+}
+if (r.rule) {
+  console.log(`\nrule audit (D32): ${r.rule.flags.length} flagged, ${r.tally.both} of them where the model differs too`);
+  for (const f of r.rule.ruleOnly) {
+    console.log(`  ${f.ts}  ${f.asked} ${f.axis} "${f.typed}": accounted ${f.named.join(', ')}, exactly ${f.owners.join(', ')}'s answer (the rule only)`);
+  }
+}
+const t = r.tally;
+console.log(`\nfor BATCHES.md (D32, one of the three batches): the model's disagreements read ${t.read} (meaning ${t.meaning}, reading ${t.reading}), ` +
+  `the rule's flags ${t.flags ?? 'not run'}, both ${t.both ?? '-'}; then which of them produced a correction, and whether the rule flagged each correction`);

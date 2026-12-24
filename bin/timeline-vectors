@@ -1,0 +1,104 @@
+#!/usr/bin/env node
+// The item timeline vectors both copies of the layout run: web/landscape/views/minitime.js
+// `timeLayout` here (test/timeline.test.js) and the fork's ios/Capture/ItemTimeline.swift
+// (ItemTimelineTest). Each case is what the layout reads about one item, and what it makes of it:
+// the columns (one per review day, with the coarse lesson, passed and burned columns before the
+// capture), each day's stage, answers and mix-ups.
+//
+//   bin/timeline-vectors
+//       Rewrites test/fixtures/item-timeline.json: the made-up cases below, and the real ones already
+//       in the file, laid out by timeLayout as it is now. Read the diff before committing it.
+//   bin/timeline-vectors <snapshot.sqlite> <terrain.sqlite>
+//       The same, with the real cases taken again from a snapshot (bin/pull).
+//
+// The real cases' mix-ups are resolved as the page resolves them with provenance up to an exact
+// match (`resolve`, prov 'match'): accounts first, then a single exact match. The phone has no
+// reading labels until the terrain slice reaches it. The real cases are David's own: private.
+
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import Database from 'better-sqlite3';
+import { timelineCase } from '../src/timelinevectors.js';
+import { atlasPayload, learnerPayload, levelsGranted } from '../src/landscape.js';
+import { openTerrain } from '../src/readingsplit.js';
+import { prepare, resolve } from '../web/landscape/lib/model.js';
+
+const FILE = path.join(path.dirname(path.dirname(fileURLToPath(import.meta.url))), 'test', 'fixtures', 'item-timeline.json');
+const REAL = [['資本', 'vocabulary'], ['域', 'kanji'], ['罪', 'kanji'], ['相', 'kanji']];
+const TZ = 'Australia/Brisbane';
+
+// ---- The made-up cases ---------------------------------------------------------------------------
+const item = ({ started = '2024-03-01T01:00:00Z', passed = '2024-03-20T01:00:00Z', burned = null, stage = 5 } = {}) =>
+  ({ started_at: started, passed_at: passed, burned_at: burned, srs_stage: stage });
+const ans = (day, ax, o, n = 1, ctx = 'normal') => ({ day, ax, ctx, o, n });
+const conf = (day, ax, tgt, { tx = 'x', acc = true, prov = 'acc' } = {}) => ({ asked: true, day, ax, tgt, tx, acc, prov });
+const taken = (day, ax = 'meaning') => ({ asked: false, day, ax, tx: 'x', acc: true, prov: 'acc' });
+const base = { tz: TZ, first_day: '2026-09-21', last_day: '2026-09-24' };
+
+const MADE_UP = [
+  { name: 'coarse columns before the capture, then one per captured day', why: 'the lesson and passed dates come before the capture: one coarse column each, at stages 1 and 5',
+    ...base, item: item(), stages: [], answers: [ans('2026-09-21', 'meaning', 'ok', 2), ans('2026-09-21', 'meaning', 'wrong'), ans('2026-09-22', 'reading', 'wrong', 2, 'retry'), ans('2026-09-24', 'meaning', 'ok')], list: [] },
+  { name: 'a recorded stage sets its day and carries on', why: 'Apprentice 4 recorded on the 22nd: the 24th keeps it',
+    ...base, item: item(), stages: [['2026-09-22', 4]], answers: [ans('2026-09-21', 'meaning', 'ok'), ans('2026-09-22', 'meaning', 'wrong'), ans('2026-09-24', 'meaning', 'ok')], list: [] },
+  { name: 'the first captured day with no stage takes the coarse one before it', why: 'passed before the capture: Guru 1 carries on to the first captured day',
+    ...base, item: item({ stage: 7 }), stages: [], answers: [ans('2026-09-23', 'reading', 'ok')], list: [] },
+  { name: 'no coarse columns: the item now', why: 'started inside the capture with no stage recorded: the first column takes the stage it is at now',
+    ...base, item: item({ started: '2026-09-22T00:30:00Z', passed: null, stage: 2 }), stages: [], answers: [ans('2026-09-22', 'meaning', 'ok', 3)], list: [] },
+  { name: 'a lesson inside the capture is marked on its captured day', why: 'the lesson is on the 22nd, a captured day: not coarse',
+    ...base, item: item({ started: '2026-09-22T01:00:00Z', passed: null, stage: 1 }), stages: [['2026-09-22', 1]], answers: [ans('2026-09-22', 'meaning', 'ok')], list: [] },
+  { name: 'the local day of the lesson', why: '23:30 UTC on the 20th is the 21st in Brisbane',
+    ...base, item: item({ started: '2026-09-20T23:30:00Z', passed: null, stage: 1 }), stages: [], answers: [ans('2026-09-21', 'meaning', 'ok')], list: [] },
+  { name: 'burned before the capture', why: 'lesson, passed and burned: three coarse columns, the last at Burned',
+    ...base, item: item({ burned: '2025-06-01T01:00:00Z', stage: 9 }), stages: [], answers: [], list: [] },
+  { name: 'every outcome and context is counted', why: 'a retry is wrong but not clean; a lesson quiz is clean; a skip is its own count',
+    ...base, item: item(), stages: [], answers: [ans('2026-09-21', 'meaning', 'wrong', 1, 'retry'), ans('2026-09-21', 'meaning', 'wrong', 2, 'lesson_quiz'), ans('2026-09-21', 'reading', 'skip'), ans('2026-09-21', 'reading', 'wrong', 1, 'practice')], list: [] },
+  { name: 'what it was taken for, on its day', why: 'one accounted mix-up and one exact match on the 21st; one on a day with no column is left out',
+    ...base, item: item(), stages: [], answers: [ans('2026-09-21', 'meaning', 'wrong', 2)],
+    list: [conf('2026-09-21', 'meaning', 7, { tx: 'seven' }), conf('2026-09-21', 'reading', 8, { tx: 'はち', acc: false, prov: 'match' }), conf('2026-09-25', 'meaning', 9)] },
+  { name: 'a mix-up with no item named', why: 'a route or an ambiguous match: kept, with no target',
+    ...base, item: item(), stages: [], answers: [ans('2026-09-22', 'reading', 'wrong')], list: [{ asked: true, day: '2026-09-22', ax: 'reading', tgt: null, tx: 'ど', acc: false, prov: 'route' }] },
+  { name: 'taken for another item', why: 'another item was answered with this one on the 22nd: counted on that day',
+    ...base, item: item(), stages: [], answers: [ans('2026-09-22', 'meaning', 'ok')], list: [taken('2026-09-22'), taken('2026-09-22', 'reading'), taken('2026-09-26')] },
+  { name: 'a stage recorded on a day with no answers', why: 'a column of its own',
+    ...base, item: item(), stages: [['2026-09-23', 6]], answers: [ans('2026-09-21', 'meaning', 'ok')], list: [] },
+  { name: 'never started', why: 'no dates, no answers: no columns',
+    ...base, item: { started_at: null, passed_at: null, burned_at: null, srs_stage: null }, stages: [], answers: [], list: [] },
+];
+
+/** The real cases' inputs, from a snapshot. */
+function realCases(snapshot, terrainPath) {
+  const db = new Database(snapshot, { readonly: true, fileMustExist: true });
+  const terrain = openTerrain(terrainPath);
+  const levels = levelsGranted(db, terrain);
+  const M = prepare(atlasPayload(terrain, { levels }), learnerPayload(db, terrain, { levels }));
+  const list = resolve(M, { prov: 'match' });
+  return REAL.map(([characters, type]) => {
+    const id = terrain.db.prepare('SELECT id FROM subject WHERE characters = ? AND type = ?').pluck().get(characters, type);
+    const it = M.item(id);
+    if (!it?.s) throw new Error(`${characters} (${type}) is not learnt in this snapshot`);
+    const one = (c, asked) => ({ asked, day: c.day, ax: c.ax, tgt: asked ? c.tgt : null, tx: c.tx ?? '', acc: Boolean(c.acc), prov: c.prov });
+    return {
+      name: `${characters} (${type})`, why: `David's own, from ${path.basename(snapshot)}`, real: true,
+      tz: M.meta.tz, first_day: M.days[0], last_day: M.days.at(-1),
+      item: { started_at: it.s ?? null, passed_at: it.pa ?? null, burned_at: it.bu ?? null, srs_stage: it.st ?? null },
+      stages: M.stages?.[id] ?? [],
+      answers: (M.answersBy.get(id) ?? []).map(({ day, ax, ctx, o, n }) => ({ day, ax, ctx, o, n })),
+      list: [...list.filter((c) => c.s === id).map((c) => one(c, true)), ...list.filter((c) => c.tgt === id && c.s !== id).map((c) => one(c, false))],
+    };
+  });
+}
+
+const [snapshot, terrainPath] = process.argv.slice(2);
+if (snapshot && !terrainPath) throw new Error('bin/timeline-vectors [<snapshot.sqlite> <terrain.sqlite>]');
+const before = fs.existsSync(FILE) ? JSON.parse(fs.readFileSync(FILE, 'utf8')) : { cases: [] };
+const real = snapshot ? realCases(snapshot, terrainPath) : before.cases.filter((c) => c.real);
+const cases = [...MADE_UP, ...real].map(({ expect, ...c }) => ({ ...c, expect: timelineCase(c) }));
+const head = {
+  rules_version: 'item_timeline_v1',
+  about: 'Golden vectors for an item\'s timeline columns (web/landscape/views/minitime.js `timeLayout`; the fork\'s ios/Capture/ItemTimeline.swift). Written by bin/timeline-vectors; `why` says what each case shows. A mix-up\'s `asked` is true when this item was asked (it was taken for `tgt`) and false when it was taken for this item. Both copies run every case.',
+};
+const line = (v) => JSON.stringify(v);
+const block = (c) => `    {\n${Object.entries(c).map(([k, v]) => `      ${line(k)}: ${line(v)}`).join(',\n')}\n    }`;
+fs.writeFileSync(FILE, `{\n${Object.entries(head).map(([k, v]) => `  ${line(k)}: ${line(v)}`).join(',\n')},\n  "cases": [\n${cases.map(block).join(',\n')}\n  ]\n}\n`);
+for (const c of cases) console.log(`${String(c.expect.cols.length).padStart(3)} columns  passed at ${String(c.expect.passed_at).padStart(3)}  ${c.name}`);

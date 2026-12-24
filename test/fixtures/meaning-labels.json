@@ -1,0 +1,834 @@
+{
+ "about": "Meaning-label rules (practice-sink embedder/labels.py) on a small terrain: every English is its own direction in 16 dimensions unless a case's `model` vector mixes them. Each case gives the typed answer, the asked subject, the learnt subjects, the vector the model would give (only where the rules ask the model), and the label. Written by embedder/make_label_fixture.py; checked by embedder/test_labels.py and by the fork's Swift copy of the rules.",
+ "version": "meaning_labels_v5",
+ "cutoffs": {
+  "near": 0.65,
+  "far": 0.45,
+  "other": 0.9,
+  "other_over_asked": 0.1
+ },
+ "terrain": {
+  "meanings": {
+   "21510": [
+    [
+     "Region",
+     "region"
+    ],
+    [
+     "Boundary",
+     "boundary"
+    ]
+   ],
+   "21490": [
+    [
+     "Territory",
+     "territory"
+    ]
+   ],
+   "900": [
+    [
+     "Reason",
+     "reason"
+    ]
+   ],
+   "21390": [
+    [
+     "Crime",
+     "crime"
+    ]
+   ],
+   "500": [
+    [
+     "Sea",
+     "sea"
+    ]
+   ],
+   "21800": [
+    [
+     "To Lower",
+     "to lower"
+    ]
+   ],
+   "21790": [
+    [
+     "To Get Lower",
+     "to get lower"
+    ],
+    [
+     "To Go Down",
+     "to go down"
+    ]
+   ],
+   "2000": [
+    [
+     "To Go Down",
+     "to go down"
+    ]
+   ],
+   "3000": [
+    [
+     "To Be Covered",
+     "to be covered"
+    ]
+   ],
+   "22390": [
+    [
+     "To Knock Over",
+     "to knock over"
+    ]
+   ],
+   "22560": [
+    [
+     "To Fall",
+     "to fall"
+    ]
+   ],
+   "50": [
+    [
+     "Head",
+     "head"
+    ]
+   ],
+   "20970": [
+    [
+     "Head",
+     "head"
+    ]
+   ]
+  },
+  "characters": {
+   "21510": "域",
+   "21490": "領",
+   "900": "由",
+   "21390": "犯",
+   "500": "海",
+   "21800": "下げる",
+   "21790": "下がる",
+   "2000": "下る",
+   "3000": "被る",
+   "22390": "倒す",
+   "22560": "倒れる",
+   "50": "冂",
+   "20970": "頭"
+  },
+  "vectors": {
+   "boundary": [
+    1.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0
+   ],
+   "crime": [
+    0.0,
+    1.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0
+   ],
+   "head": [
+    0.0,
+    0.0,
+    1.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0
+   ],
+   "reason": [
+    0.0,
+    0.0,
+    0.0,
+    1.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0
+   ],
+   "region": [
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    1.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0
+   ],
+   "sea": [
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    1.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0
+   ],
+   "territory": [
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    1.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0
+   ],
+   "to be covered": [
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    1.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0
+   ],
+   "to fall": [
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    1.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0
+   ],
+   "to get lower": [
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    1.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0
+   ],
+   "to go down": [
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    1.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0
+   ],
+   "to knock over": [
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    1.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0
+   ],
+   "to lower": [
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    1.0,
+    0.0,
+    0.0,
+    0.0
+   ]
+  },
+  "related": [
+   [
+    20970,
+    21490,
+    4
+   ]
+  ],
+  "relation_order": [
+   "transitivity_pair",
+   "twin",
+   "shared_kanji",
+   "has_component",
+   "shared_component",
+   "same_slot_part",
+   "visually_similar",
+   "shape_neighbour",
+   "close_meaning",
+   "shared_meaning",
+   "near_synonym"
+  ],
+  "partners": [
+   [
+    21790,
+    21800
+   ],
+   [
+    22390,
+    22560
+   ]
+  ],
+  "valency": {
+   "21800": [
+    "transitive"
+   ],
+   "21790": [
+    "intransitive"
+   ],
+   "22390": [
+    "transitive"
+   ],
+   "22560": [
+    "intransitive"
+   ]
+  }
+ },
+ "cases": [
+  {
+   "why": "exact English of another learnt item",
+   "subject": 21490,
+   "typed": "region",
+   "learnt": [
+    50,
+    500,
+    900,
+    2000,
+    3000,
+    20970,
+    21390,
+    21490,
+    21510,
+    21790,
+    21800,
+    22390,
+    22560
+   ],
+   "model": null,
+   "expected": {
+    "text": "Same English as 域",
+    "class": "other_item",
+    "subject": 21510,
+    "exact": true
+   }
+  },
+  {
+   "why": "exact English, two owners: the more closely related",
+   "subject": 21490,
+   "typed": "head",
+   "learnt": [
+    50,
+    500,
+    900,
+    2000,
+    3000,
+    20970,
+    21390,
+    21490,
+    21510,
+    21790,
+    21800,
+    22390,
+    22560
+   ],
+   "model": null,
+   "expected": {
+    "text": "Same English as 頭",
+    "class": "other_item",
+    "subject": 20970,
+    "exact": true
+   }
+  },
+  {
+   "why": "exact English of the partner verb",
+   "subject": 22560,
+   "typed": "to knock over",
+   "learnt": [
+    50,
+    500,
+    900,
+    2000,
+    3000,
+    20970,
+    21390,
+    21490,
+    21510,
+    21790,
+    21800,
+    22390,
+    22560
+   ],
+   "model": null,
+   "expected": {
+    "text": "Other direction: 倒す (transitive)",
+    "class": "other_direction",
+    "subject": 22390,
+    "exact": true
+   }
+  },
+  {
+   "why": "partner's English, partner not learnt: no model needed",
+   "subject": 22560,
+   "typed": "to knock over",
+   "learnt": [
+    50,
+    500,
+    900,
+    2000,
+    3000,
+    20970,
+    21390,
+    21490,
+    21510,
+    21790,
+    21800,
+    22560
+   ],
+   "model": null,
+   "expected": {
+    "text": "Different meaning",
+    "class": "M10",
+    "margin": 0.1
+   }
+  },
+  {
+   "why": "the asked verb's English in the other voice",
+   "subject": 21800,
+   "typed": "to be lowered",
+   "learnt": [
+    50,
+    500,
+    900,
+    2000,
+    3000,
+    20970,
+    21390,
+    21490,
+    21510,
+    21790,
+    21800,
+    22390,
+    22560
+   ],
+   "model": null,
+   "expected": {
+    "text": "Other direction: 下がる (intransitive)",
+    "class": "other_direction",
+    "subject": 21790,
+    "flip": "To Lower"
+   }
+  },
+  {
+   "why": "snap: a non-word one letter from learnt English",
+   "subject": 21510,
+   "typed": "territoru",
+   "learnt": [
+    50,
+    500,
+    900,
+    2000,
+    3000,
+    20970,
+    21390,
+    21490,
+    21510,
+    21790,
+    21800,
+    22390,
+    22560
+   ],
+   "model": null,
+   "expected": {
+    "text": "Same English as 領",
+    "class": "other_item",
+    "subject": 21490,
+    "snapped": "territory",
+    "typo": true,
+    "margin": 1.0
+   }
+  },
+  {
+   "why": "snap: tie on edits broken by relation",
+   "subject": 21490,
+   "typed": "hesd",
+   "learnt": [
+    50,
+    500,
+    900,
+    2000,
+    3000,
+    20970,
+    21390,
+    21490,
+    21510,
+    21790,
+    21800,
+    22390,
+    22560
+   ],
+   "model": null,
+   "expected": {
+    "text": "Same English as 頭",
+    "class": "other_item",
+    "subject": 20970,
+    "snapped": "head",
+    "typo": true,
+    "margin": 1.0
+   }
+  },
+  {
+   "why": "no snap: that English's item not learnt, so the model decides",
+   "subject": 21510,
+   "typed": "territoru",
+   "learnt": [
+    50,
+    500,
+    900,
+    2000,
+    3000,
+    20970,
+    21390,
+    21510,
+    21790,
+    21800,
+    22390,
+    22560
+   ],
+   "model": {
+    "territoru": [
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.110432,
+     0.0,
+     0.993884,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0
+    ]
+   },
+   "expected": {
+    "text": "Different meaning",
+    "class": "M10",
+    "margin": 0.2104
+   }
+  },
+  {
+   "why": "no snap: every word real, the model decides (v3's 'to be lowered')",
+   "subject": 21800,
+   "typed": "to be lowered",
+   "learnt": [
+    50,
+    500,
+    900,
+    2000,
+    3000,
+    20970,
+    21390,
+    21490,
+    21510,
+    21800,
+    22390,
+    22560
+   ],
+   "model": {
+    "to be lowered": [
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.110432,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.993884,
+     0.0,
+     0.0,
+     0.0
+    ]
+   },
+   "expected": {
+    "text": "Near meaning (To Lower)",
+    "class": "M9",
+    "margin": 0.3439
+   }
+  },
+  {
+   "why": "model: near one of the asked item's meanings",
+   "subject": 21510,
+   "typed": "bordr zone",
+   "learnt": [
+    50,
+    500,
+    900,
+    2000,
+    3000,
+    20970,
+    21390,
+    21490,
+    21510,
+    21790,
+    21800,
+    22390,
+    22560
+   ],
+   "model": {
+    "bordr zone": [
+     0.0,
+     0.393919,
+     0.0,
+     0.0,
+     0.919145,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0
+    ]
+   },
+   "expected": {
+    "text": "Near meaning (Region)",
+    "class": "M9",
+    "margin": 0.2691
+   }
+  },
+  {
+   "why": "model: far from everything",
+   "subject": 21510,
+   "typed": "a blue whale",
+   "learnt": [
+    50,
+    500,
+    900,
+    2000,
+    3000,
+    20970,
+    21390,
+    21490,
+    21510,
+    21790,
+    21800,
+    22390,
+    22560
+   ],
+   "model": {
+    "a blue whale": [
+     0.0,
+     0.707107,
+     0.0,
+     0.0,
+     0.0,
+     0.707107,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0
+    ]
+   },
+   "expected": {
+    "text": "Different meaning",
+    "class": "M10",
+    "margin": 0.1929
+   }
+  },
+  {
+   "why": "model: close to another learnt item's English",
+   "subject": 21510,
+   "typed": "felony act",
+   "learnt": [
+    50,
+    500,
+    900,
+    2000,
+    3000,
+    20970,
+    21390,
+    21490,
+    21510,
+    21790,
+    21800,
+    22390,
+    22560
+   ],
+   "model": {
+    "felony act": [
+     0.0,
+     0.948683,
+     0.0,
+     0.0,
+     0.316228,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0
+    ]
+   },
+   "expected": {
+    "text": "Close to 犯 (Crime)",
+    "class": "other_item",
+    "subject": 21390,
+    "margin": 0.0487
+   }
+  },
+  {
+   "why": "too short to label",
+   "subject": 21510,
+   "typed": "r",
+   "learnt": [
+    50,
+    500,
+    900,
+    2000,
+    3000,
+    20970,
+    21390,
+    21490,
+    21510,
+    21790,
+    21800,
+    22390,
+    22560
+   ],
+   "model": null,
+   "expected": null
+  }
+ ]
+}

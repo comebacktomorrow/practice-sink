@@ -1,0 +1,141 @@
+#!/bin/sh
+# Sets the sink up on the machine it runs on, or brings an existing one up to date. Run it from
+# this directory on the server, as the account the sink's files belong to. Running it again is
+# safe: it keeps every setting and file already there, and only fills in what is missing.
+#
+#   bin/setup --data /srv/sink --host sink.example.lan --bind 192.0.2.20 [--port 8787]
+#             --tz Australia/Brisbane [--terrain terrain-v1-….sqlite --wanikani-as-of ISO]
+#
+# What it does, in order:
+#   1. checks for Docker Compose and openssl;
+#   2. writes .env beside compose.yaml (the data directory, the address, the account), keeping any
+#      value already there unless a flag gives a new one;
+#   3. makes the data directory and its parts, private to this account;
+#   4. makes the HTTPS certificate here, if there is none, so its key never leaves this machine
+#      (EC P-256, ten years, the host name and the address in it);
+#   5. builds the images and runs the tests inside them;
+#   6. with --terrain, copies a terrain file into <data>/terrain (and, with --wanikani-as-of, WaniKani's watermark
+#      for the subjects it was built from: the app cache's sync.subjects_updated_after);
+#   7. with a terrain, fetches its model from where the terrain says, checked against its hashes;
+#   8. starts the receiver, and the labels service when a terrain and its model are in place. The
+#      receiver rebuilds its counts itself if they were made by an older version;
+#   9. says where the token page is. The page's password can be set only in the first hour after
+#      the receiver starts; the WaniKani token and the phones are added there.
+set -eu
+cd "$(dirname "$0")/.."
+
+die() { echo "setup: $*" >&2; exit 1; }
+say() { echo "setup: $*"; }
+
+DATA= HOST= BIND= PORT= TZONE= TERRAIN= ASOF=
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --data) DATA=$2; shift 2 ;;
+    --host) HOST=$2; shift 2 ;;
+    --bind) BIND=$2; shift 2 ;;
+    --port) PORT=$2; shift 2 ;;
+    --tz) TZONE=$2; shift 2 ;;
+    --terrain) TERRAIN=$2; shift 2 ;;
+    --wanikani-as-of) ASOF=$2; shift 2 ;;
+    -h|--help) sed -n '2,24p' "$0"; exit 0 ;;
+    *) die "unknown option $1 (--help)" ;;
+  esac
+done
+
+# 1. What this needs from the machine.
+docker compose version >/dev/null 2>&1 || die "Docker Compose is not available to this account"
+command -v openssl >/dev/null 2>&1 || die "openssl is needed to make the certificate"
+
+# 2. Settings: a flag wins, then what .env already says; nothing is guessed but the account.
+touch .env
+chmod 600 .env
+current() { sed -n "s/^$1=//p" .env | tail -n 1; }
+keep() {
+  value=$2
+  [ -n "$value" ] || value=$(current "$1")
+  [ -n "$value" ] || value=$3
+  [ -n "$value" ] || die "--$4 is needed the first time"
+  tmp=$(mktemp .env.XXXXXX)
+  grep -v "^$1=" .env > "$tmp" || true
+  echo "$1=$value" >> "$tmp"
+  mv "$tmp" .env
+  chmod 600 .env
+  eval "$1=\$value"
+}
+keep SINK_DATA_HOST "$DATA" "" data
+# The terrain lives inside the data directory, where the receiver sees it as /data/terrain.
+SINK_TERRAIN_HOST=$SINK_DATA_HOST/terrain
+keep SINK_TERRAIN_HOST "$SINK_TERRAIN_HOST" "" data
+keep SINK_BIND "$BIND" "" bind
+keep SINK_PUBLISH_PORT "$PORT" 8787 port
+[ -z "$HOST" ] || HOST_URL="https://$HOST:$SINK_PUBLISH_PORT"
+keep SINK_PUBLIC_URL "${HOST_URL:-}" "" host
+keep SINK_TZ "$TZONE" "" tz
+keep SINK_UID "" "$(id -u)" uid
+keep SINK_GID "" "$(id -g)" gid
+HOST_NAME=$(echo "$SINK_PUBLIC_URL" | sed -e 's#^https://##' -e 's#:.*$##')
+say "settings in .env: data $SINK_DATA_HOST, address $SINK_PUBLIC_URL on $SINK_BIND"
+
+# 3. The data directory. Only this account (and its group, as the containers run as it) may read it.
+mkdir -p "$SINK_DATA_HOST" "$SINK_DATA_HOST/inbox" "$SINK_DATA_HOST/exports" "$SINK_DATA_HOST/snapshots"
+mkdir -p "$SINK_DATA_HOST/tls" "$SINK_TERRAIN_HOST"
+chmod 770 "$SINK_DATA_HOST"
+chmod 700 "$SINK_DATA_HOST/tls" "$SINK_TERRAIN_HOST"
+
+# 4. The certificate, made here so the key never leaves this machine. An existing one is kept:
+#    a new one would make every paired phone warn that it has changed.
+TLS=$SINK_DATA_HOST/tls
+if [ ! -f "$TLS/key.pem" ] || [ ! -f "$TLS/cert.pem" ]; then
+  say "making a certificate for $HOST_NAME and $SINK_BIND"
+  ( umask 077
+    openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -days 3650 \
+      -subj "/CN=$HOST_NAME" -addext "subjectAltName=DNS:$HOST_NAME,IP:$SINK_BIND" \
+      -keyout "$TLS/key.pem" -out "$TLS/cert.pem" 2>/dev/null )
+  chmod 600 "$TLS/key.pem"
+  chmod 644 "$TLS/cert.pem"
+else
+  say "keeping the certificate already in $TLS"
+fi
+
+# 5. Build, and test inside the image before anything is started from it.
+say "building the images"
+docker compose --profile receiver build --quiet
+RESULTS=$(mktemp)
+docker compose run --rm -T --entrypoint node sink --test 'test/*.test.js' > "$RESULTS" 2>&1 \
+  || { cat "$RESULTS"; rm -f "$RESULTS"; die "the tests failed: nothing was started"; }
+grep -E '^ℹ (pass|fail|skipped)' "$RESULTS" | sed 's/^/setup: tests: /'
+rm -f "$RESULTS"
+# The labels service's rules, in its own image (they need no model).
+docker compose --profile receiver run --rm --no-deps -T --entrypoint python labels -m unittest -q test_labels \
+  || die "the labels service's tests failed: nothing was started"
+say "labels tests pass"
+
+# 6. A terrain file, copied in whole or not at all.
+if [ -n "$TERRAIN" ]; then
+  [ -f "$TERRAIN" ] || die "no terrain file at $TERRAIN"
+  cp "$TERRAIN" "$SINK_TERRAIN_HOST/terrain.sqlite.part"
+  chmod 600 "$SINK_TERRAIN_HOST/terrain.sqlite.part"
+  mv "$SINK_TERRAIN_HOST/terrain.sqlite.part" "$SINK_TERRAIN_HOST/terrain.sqlite"
+  if [ -n "$ASOF" ]; then echo "$ASOF" > "$SINK_TERRAIN_HOST/wanikani-as-of"; else rm -f "$SINK_TERRAIN_HOST/wanikani-as-of"; fi
+  say "terrain copied in"
+fi
+
+# 7. The model the terrain names, fetched and checked in the receiver's container (the one with a
+#    network). About 2.2 GB the first time; files already in place and matching are kept.
+LABELS=
+if [ -f "$SINK_TERRAIN_HOST/terrain.sqlite" ]; then
+  say "checking the terrain's model"
+  docker compose --profile receiver run --rm --no-deps -T receiver fetch-model
+  LABELS=labels
+else
+  say "no terrain yet: the receiver runs without reading or meaning labels"
+fi
+
+# 8. Start, or restart on the new image.
+docker compose --profile receiver up -d --force-recreate receiver $LABELS
+
+# 9. Where to go next.
+sleep 3
+docker compose --profile receiver logs --tail 20 receiver | sed -n 's/^receiver[^|]*| //p' | grep -v '^$' | sed 's/^/setup: receiver: /'
+say "done. Token page: $SINK_PUBLIC_URL/admin"
+say "the first visit sets its password, within an hour of the receiver starting; add phones and the WaniKani token there"

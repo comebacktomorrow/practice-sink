@@ -1,0 +1,19 @@
+{
+  "repo": "comebacktomorrow/sumi-kanji",
+  "files": [
+    "public/js/assess.js",
+    "public/js/form.js",
+    "public/js/lookalike.js",
+    "public/js/tells.js",
+    "public/data/tells.json"
+  ],
+  "commit": "20c67b8",
+  "judgeVersion": 2,
+  "sha256": {
+    "assess.js": "12e007f1e1b112a521e15180a199cd5b55c7127e622983679a81b1a578c9061b",
+    "form.js": "79cae5fce7ba745001559f6b980bde4c00963ac0b3cbdaee05fe8985003d7e6d",
+    "lookalike.js": "ae0225316d7d2f656fbfd9c4ab5de0697f7830763e45a4663276e795a83afe7b",
+    "tells.js": "02467f82f908b055f12068d8c3d45b4905d9deb28c624f669a607e17fc57da93",
+    "tells.json": "0f8ec33b5a5b129bb7b382f13b25ca1f3fca946e14fce0594cf56e78f3d25695"
+  }
+}

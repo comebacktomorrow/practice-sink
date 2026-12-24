@@ -1,0 +1,19 @@
+*.db
+*.sqlite
+*.sqlite3
+data/
+captures/
+secrets/
+exports/
+__pycache__/
+.venv/
+node_modules/
+inbox/
+snapshots/
+# Your own files (README.md, "Your own settings")
+private/
+# Output of prototypes that are no longer here; a copy that ran them still has it
+viz/
+
+# Impeccable design-session working files (critiques, ignore list)
+.impeccable/

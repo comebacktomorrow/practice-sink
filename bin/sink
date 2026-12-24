@@ -1,0 +1,10 @@
+#!/bin/sh
+# Runs a sink command on the server, e.g.
+#   bin/sink status
+#   bin/sink report wrong --since 2026-09-01
+#   bin/sink report residual
+# Arguments pass through ssh as words, so keep them free of spaces and quotes.
+set -eu
+cd "$(dirname "$0")/.."
+. bin/remote.sh
+ssh "$SINK_HOST" "cd '$SINK_REMOTE_DIR' && docker compose run --rm -T sink $*"
