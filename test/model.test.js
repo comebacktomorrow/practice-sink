@@ -1,16 +1,16 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import Database from 'better-sqlite3';
 import { fetchModel } from '../src/model.js';
+import { tempDir } from './tmp.js';
 
 const sha = (text) => createHash('sha256').update(text).digest('hex');
 
 function terrainWith(files) {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sink-model-'));
+  const dir = tempDir('sink-model-');
   const file = path.join(dir, 'terrain.sqlite');
   const db = new Database(file);
   db.exec('CREATE TABLE embedding_model (key TEXT, recipe TEXT)');

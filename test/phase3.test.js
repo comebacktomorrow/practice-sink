@@ -4,8 +4,7 @@
 // the code. What must not move is checked as strictly as what must appear: the tables a reader
 // reads are the same with the Phase 3 fields as without them.
 import assert from 'node:assert/strict';
-import { existsSync, mkdtempSync, readFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
@@ -16,6 +15,7 @@ import { importLines, rebuildIfStale, rebuildRollups } from '../src/ingest.js';
 import { sheetProblem } from '../src/phase3.js';
 import { status } from '../src/reports.js';
 import { legacyToTrial, trialProblem } from '../src/trial.js';
+import { tempDir } from './tmp.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const read = (name) => readFileSync(join(here, 'fixtures', name), 'utf8');
@@ -26,7 +26,7 @@ const TZ = sheets.tz;
 const id = (prefix) => trials.events.find((e) => e.id.startsWith(prefix)).id;
 
 function freshDb(tz = TZ) {
-  const file = join(mkdtempSync(join(tmpdir(), 'sink-phase3-')), 'sink.sqlite');
+  const file = join(tempDir('sink-phase3-'), 'sink.sqlite');
   return { db: openDatabase(file, { tz }), file };
 }
 const load = (db, events) =>
@@ -326,7 +326,7 @@ test('status counts sheets in its tally by kind', () => {
 // ── the push path ────────────────────────────────────────────────────────────
 
 test('Sumi\'s pushed trials and sheets, through the receiver, land the same as through a file', async () => {
-  const dataDir = mkdtempSync(join(tmpdir(), 'sink-phase3-push-'));
+  const dataDir = tempDir('sink-phase3-push-');
   const tokens = new TokenStore(dataDir);
   const { token } = tokens.create('sumi');
   const db = openDatabase(join(dataDir, 'sink.sqlite'), { tz: TZ });

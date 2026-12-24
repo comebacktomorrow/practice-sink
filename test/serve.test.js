@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
@@ -9,13 +8,14 @@ import Database from 'better-sqlite3';
 import { Terrain, readingLabeller } from '../src/readingsplit.js';
 import { createReceiver } from '../src/serve.js';
 import { TokenStore } from '../src/tokens.js';
+import { tempDir } from './tmp.js';
 
 // Stage 7's receiver: the same import as a file, behind the sink's own token.
 const here = path.dirname(fileURLToPath(import.meta.url));
 const FIXTURE = fs.readFileSync(path.join(here, 'fixtures', 'tsurukame-synthetic.jsonl'), 'utf8');
 
 async function receiver(options = {}) {
-  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'sink-serve-'));
+  const dataDir = tempDir('sink-serve-');
   const tokens = new TokenStore(dataDir);
   const { token } = tokens.create('test phone');
   const db = openDatabase(path.join(dataDir, 'sink.sqlite'), { tz: 'Australia/Brisbane' });
@@ -110,7 +110,7 @@ test('over TLS, with the certificate\'s fingerprint as the phone will show it', 
   const { execFileSync } = await import('node:child_process');
   const { fingerprint, readTls } = await import('../src/serve.js');
   const https = await import('node:https');
-  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'sink-tls-'));
+  const dataDir = tempDir('sink-tls-');
   fs.mkdirSync(path.join(dataDir, 'tls'));
   try {
     execFileSync('openssl', ['req', '-x509', '-newkey', 'ec', '-pkeyopt', 'ec_paramgen_curve:P-256',

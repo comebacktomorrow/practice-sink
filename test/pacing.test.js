@@ -1,6 +1,4 @@
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import { openDatabase } from '../src/db.js';
@@ -9,6 +7,7 @@ import { createPacingFeed, nextMidnight, pacingBacktest, pacingState, sinkPacing
 import { pacingRates } from '../src/pacingrules.js';
 import { createReceiver } from '../src/serve.js';
 import { TokenStore } from '../src/tokens.js';
+import { tempDir } from './tmp.js';
 
 // The sink's side of the pacing rules (src/pacing.js): the state from the store, the fallback
 // feed, the recompute beside the phone's `pacing` event, and the back-test.
@@ -34,7 +33,7 @@ function lesson(subject, hoursAgo) {
 }
 
 function setup(events, { learnt = [], life = [] } = {}) {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sink-pacing-'));
+  const dir = tempDir('sink-pacing-');
   const db = openDatabase(path.join(dir, 'sink.sqlite'), { tz: 'Australia/Brisbane' });
   importLines(db, events.map((e) => JSON.stringify(e)).join('\n'), { source: 'fixture', name: 'fixture', now: new Date(NOW) });
   const add = db.prepare('INSERT INTO learnt_ref (subject_id, started_at, srs_stage, passed_at) VALUES (?, ?, ?, ?)');

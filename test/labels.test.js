@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
@@ -9,6 +8,7 @@ import { openDatabase, ROLLUP_TABLES, rollupsStale } from '../src/db.js';
 import { importLines, rebuildRollups } from '../src/ingest.js';
 import { LABEL_VERSION } from '../src/kanadiff.js';
 import { labelCheck } from '../src/reports.js';
+import { tempDir } from './tmp.js';
 
 // The cross-language label check (TAXONOMY.md §10.1a): a reflection says which label the phone
 // showed; the sink computes its own from the answer row; the two are compared, whichever arrived
@@ -24,7 +24,7 @@ const anchored = rows.find((r) => r.kind === 'reflection' && r.labels_shown === 
 const itsAnswer = byId.get(anchored.attempt_id);
 
 function freshDb() {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sink-labels-'));
+  const dir = tempDir('sink-labels-');
   return openDatabase(path.join(dir, 'sink.sqlite'), { tz: TZ });
 }
 
@@ -129,7 +129,7 @@ test('key order in the phone\'s JSON does not matter', () => {
 });
 
 test('an upgraded database says its label records need a rebuild, until they have one', () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sink-upgrade-'));
+  const dir = tempDir('sink-upgrade-');
   const file = path.join(dir, 'sink.sqlite');
   // A schema-1 database: the events are there, the label tables are not.
   const current = openDatabase(file, { tz: TZ });

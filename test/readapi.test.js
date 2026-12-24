@@ -7,7 +7,6 @@
 
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
@@ -18,6 +17,7 @@ import { openTerrain } from '../src/readingsplit.js';
 import { createSumiFeed, SUMI_FEED, sumiFeed } from '../src/readapi.js';
 import { createReceiver } from '../src/serve.js';
 import { TokenStore } from '../src/tokens.js';
+import { tempDir } from './tmp.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const TERRAIN_SQL = fs.readFileSync(path.join(here, 'fixtures', 'terrain-format-fixture.sql'), 'utf8');
@@ -68,7 +68,7 @@ function sink(dir) {
 }
 
 function setup() {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sink-readapi-'));
+  const dir = tempDir('sink-readapi-');
   const file = path.join(dir, 'terrain.sqlite');
   const t = new Database(file);
   t.exec(TERRAIN_SQL);
@@ -203,7 +203,7 @@ test('the served feed: only for a read token, cached by its inputs, with an ETag
 });
 
 test('a token made before scopes is a push token', () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sink-scope-'));
+  const dir = tempDir('sink-scope-');
   fs.writeFileSync(path.join(dir, 'push-tokens.json'), JSON.stringify({ tokens: [] }));
   const store = new TokenStore(dir);
   const { token } = store.create('old phone');

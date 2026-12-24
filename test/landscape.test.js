@@ -7,7 +7,6 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import http from 'node:http';
-import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
@@ -23,6 +22,7 @@ import { createAdmin } from '../src/admin.js';
 import { createReceiver } from '../src/serve.js';
 import { AdminPassword, TokenStore } from '../src/tokens.js';
 import { holm, prepare, resolve, twin } from '../web/landscape/lib/model.js';
+import { tempDir } from './tmp.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const TERRAIN_SQL = fs.readFileSync(path.join(here, 'fixtures', 'terrain-format-fixture.sql'), 'utf8');
@@ -81,7 +81,7 @@ function sink(dir) {
 }
 
 test('the atlas payload: every granted subject placed on each map, regions that nest, and no prose', () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sink-landscape-'));
+  const dir = tempDir('sink-landscape-');
   const terrain = openTerrain(terrainFile(dir));
   assert.equal(hasAtlas(terrain), true);
   const A = atlasPayload(terrain, { levels: 60 });
@@ -112,7 +112,7 @@ test('the atlas payload: every granted subject placed on each map, regions that 
 });
 
 test('the learner payload: confusions by provenance, forgiven answers kept apart, the tile screens', () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sink-landscape-'));
+  const dir = tempDir('sink-landscape-');
   const terrain = openTerrain(terrainFile(dir));
   const { db, a1, a2, a3 } = sink(dir);
   const levels = levelsGranted(db, terrain);
@@ -143,7 +143,7 @@ test('the learner payload: confusions by provenance, forgiven answers kept apart
 });
 
 test('answers from a plan\'s session (typed Recovery) are in no day\'s counts and no mix-up; other practice is', () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sink-landscape-'));
+  const dir = tempDir('sink-landscape-');
   const terrain = openTerrain(terrainFile(dir));
   const { db } = sink(dir);
   const levels = levelsGranted(db, terrain);
@@ -177,7 +177,7 @@ test('answers from a plan\'s session (typed Recovery) are in no day\'s counts an
 });
 
 test('the statistics: twins keep every item\'s counts, levels are corrected, and chance bands are drawn', () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sink-landscape-'));
+  const dir = tempDir('sink-landscape-');
   const terrain = openTerrain(terrainFile(dir));
   const { db } = sink(dir);
   const levels = levelsGranted(db, terrain);
@@ -214,7 +214,7 @@ test('the statistics: twins keep every item\'s counts, levels are corrected, and
 
 /** A receiver with the admin page and the landscape, on the fixture, driven like a browser. */
 async function site(options = {}) {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sink-landscape-'));
+  const dir = tempDir('sink-landscape-');
   const terrainPath = terrainFile(dir);
   const { db } = sink(dir);
   const terrain = openTerrain(terrainPath);
@@ -386,7 +386,7 @@ test('closed while syncing before the statistics: no worker starts afterwards', 
 });
 
 test('a terrain without an atlas: no landscape, and the dashboard does not offer one', () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sink-landscape-'));
+  const dir = tempDir('sink-landscape-');
   const file = path.join(dir, 'terrain.sqlite');
   const t = new Database(file);
   t.exec(TERRAIN_SQL);

@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
@@ -10,6 +9,7 @@ import { importLines } from '../src/ingest.js';
 import { importLearnt, protoInt } from '../src/learnt.js';
 import { readingReport } from '../src/readingreport.js';
 import { Terrain } from '../src/readingsplit.js';
+import { tempDir } from './tmp.js';
 
 // `report readings` and what it reads: the reading split over the sink's wrong reading answers,
 // with learnt taken from `import-learnt` plus what the sink saw answered.
@@ -23,7 +23,7 @@ function fixtureTerrain() {
 }
 
 function freshDb() {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sink-readings-'));
+  const dir = tempDir('sink-readings-');
   return openDatabase(path.join(dir, 'sink.sqlite'), { tz: TZ });
 }
 

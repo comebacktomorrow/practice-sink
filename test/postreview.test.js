@@ -36,9 +36,9 @@ test('Wilson lower bound', () => {
 
 // ── the report, over a sink ──────────────────────────────────────────────────
 
-import os from 'node:os';
 import { openDatabase } from '../src/db.js';
 import { importLines } from '../src/ingest.js';
+import { tempDir } from './tmp.js';
 
 let n = 0;
 const uid = () => `00000000-0000-4000-8000-${String(++n).padStart(12, '0')}`;
@@ -52,7 +52,7 @@ const answer = (ts, encounter, text, extra = {}) => ({
 const annotation = (ts, a, route) => ({ ...base('annotation', ts), attempt_id: a.id, session_id: 's', route, chosen: [], chosen_via: [] });
 
 test('report postreview recomputes the marks and counts what the walk changed', () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sink-postreview-'));
+  const dir = tempDir('sink-postreview-');
   const db = openDatabase(path.join(dir, 'sink.sqlite'), { tz: 'Australia/Brisbane' });
   // Earlier: とおさん as a Near Miss. Today: とおさん again as a Near Miss (a repeat, none), and
   // かさ with no account (warn), and とうさ as a Forgot, one kana short (close: look).

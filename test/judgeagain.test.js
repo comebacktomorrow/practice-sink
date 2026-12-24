@@ -2,8 +2,7 @@
 // is Sumi's, pinned in vendor/sumi-judge: held here to Sumi's own file, and to the verdicts a writing logged.
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdtempSync, readdirSync, readFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
@@ -17,6 +16,7 @@ import { createWritingPage } from '../src/writingpage.js';
 import { site } from './admin-site.js';
 import { JUDGE_VERSION, judgeWritingAgain, referenceFor } from '../src/judgeagain.js';
 import { traceStroke, contextStroke, recallWriting, tolerancesFor } from '../vendor/sumi-judge/assess.js';
+import { tempDir } from './tmp.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const pinned = join(here, '../vendor/sumi-judge/assess.js');
@@ -94,7 +94,7 @@ function written(judge, strokes, { id, cellPx = 600, db: into = null }) {
     });
     ev.strokes = facts; ev.ink = ink; ev.miss_ink = miss.length ? miss : null;
   }
-  const db = into ?? openDatabase(join(mkdtempSync(join(tmpdir(), 'sink-again-')), 'sink.sqlite'), { tz: 'Australia/Brisbane' });
+  const db = into ?? openDatabase(join(tempDir('sink-again-'), 'sink.sqlite'), { tz: 'Australia/Brisbane' });
   assert.equal(importLines(db, JSON.stringify(ev), { source: 'again', name: `again-${id}` }).inserted, 1);
   return writingDetail(db, id, T);
 }
@@ -137,7 +137,7 @@ test('a teaching after a miss: its ink is the kanji as it stands, and the stroke
   const ev = { ...clone(base), id: uuid(5), char: '十', subject_id: null, target: { subject_id: null, facet: base.target?.facet ?? null, char: '十' }, cue: null,
     judge: 'trace', rewrite: true, complete: true, cell_px: 600, tuning: tol, judge_version: JUDGE_VERSION, form: null, miss_ink: null,
     ink: [log(across), log(down)], strokes: [{ i: 1, n: 0, pass: r.pass, score: r.score, reasons: r.reasons }] };
-  const db = openDatabase(join(mkdtempSync(join(tmpdir(), 'sink-again-')), 'sink.sqlite'), { tz: 'Australia/Brisbane' });
+  const db = openDatabase(join(tempDir('sink-again-'), 'sink.sqlite'), { tz: 'Australia/Brisbane' });
   importLines(db, JSON.stringify(ev), { source: 'again', name: 'again' });
   const d = writingDetail(db, uuid(5), T);
   assert.deepEqual(d.attempts[0].ink, log(down));
@@ -153,7 +153,7 @@ test('nothing to judge with: no terrain, or no ink', () => {
 });
 
 test('the tuning view\'s bench: each writing with ink as it was judged, and the kanji\'s stroke paths', () => {
-  const db = openDatabase(join(mkdtempSync(join(tmpdir(), 'sink-bench-')), 'sink.sqlite'), { tz: 'Australia/Brisbane' });
+  const db = openDatabase(join(tempDir('sink-bench-'), 'sink.sqlite'), { tz: 'Australia/Brisbane' });
   written('trace', [{ i: 0, pts: crooked }, { i: 0, pts: across }, { i: 1, pts: down }], { id: uuid(10), db });
   written('recall', [across, down], { id: uuid(11), db });
   const b = benchFor(db, terrain(), '十');
@@ -174,7 +174,7 @@ test('the tuning view\'s bench: each writing with ink as it was judged, and the 
 });
 
 test('a tuning is kept: only the judge\'s own knobs, in range', () => {
-  const db = openDatabase(join(mkdtempSync(join(tmpdir(), 'sink-tune-')), 'sink.sqlite'), { tz: 'Australia/Brisbane' });
+  const db = openDatabase(join(tempDir('sink-tune-'), 'sink.sqlite'), { tz: 'Australia/Brisbane' });
   const t = keepTuning(db, { name: ' tighter place ', note: 'recall too loose', knobs: JSON.stringify({ recall: { place: 0.08 }, floor: 0.8 }), now: () => new Date('2026-10-19T10:00:00Z') });
   assert.equal(t.name, 'tighter place');
   assert.deepEqual(tuningsIn(db).map((x) => [x.name, x.knobs, x.judgeVersion]), [['tighter place', { recall: { place: 0.08 }, floor: 0.8 }, JUDGE_VERSION]]);
@@ -189,7 +189,7 @@ test('a tuning is kept: only the judge\'s own knobs, in range', () => {
 });
 
 test('the page serves the pinned judge, and keeps a tuning only from itself, signed in', async () => {
-  const db = openDatabase(join(mkdtempSync(join(tmpdir(), 'sink-tune-')), 'sink.sqlite'), { tz: 'Australia/Brisbane' });
+  const db = openDatabase(join(tempDir('sink-tune-'), 'sink.sqlite'), { tz: 'Australia/Brisbane' });
   const s = await site({ extra: { writing: createWritingPage({ db, terrain: terrain() }) } });
   try {
     const post = (opts) => s.request('POST', '/admin/writing/tuning', { name: 'a', knobs: '{"trace":{"offset":0.03}}' }, opts);
@@ -211,7 +211,7 @@ test('the page serves the pinned judge, and keeps a tuning only from itself, sig
 });
 
 test('a kanji\'s writing for Sumi\'s library: its last batch to stack, how it went, and the reader\'s route', async () => {
-  const dir = mkdtempSync(join(tmpdir(), 'sink-summary-'));
+  const dir = tempDir('sink-summary-');
   const db = openDatabase(join(dir, 'sink.sqlite'), { tz: 'Australia/Brisbane' });
   written('trace', [{ i: 0, pts: across }, { i: 1, pts: down }], { id: uuid(20), db });
   written('recall', [across, down], { id: uuid(21), db });

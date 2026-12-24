@@ -2,8 +2,7 @@
 // trial and sheet fixtures, given ink, rejected strokes and form as Sumi writes them since sumi-kanji#62, so what the
 // page reads is what Sumi sends. Every expectation is written by hand from the events made here.
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
@@ -12,6 +11,7 @@ import { importLines } from '../src/ingest.js';
 import { FORM_TUNING, labelsFor, setAside, setLabel, washedLessons, writingDetail, writingKanji, writingLife } from '../src/writing.js';
 import { createWritingPage } from '../src/writingpage.js';
 import { site } from './admin-site.js';
+import { tempDir } from './tmp.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const read = (name) => JSON.parse(readFileSync(join(here, 'fixtures', name), 'utf8'));
@@ -55,7 +55,7 @@ function events() {
 }
 
 function freshDb() {
-  const db = openDatabase(join(mkdtempSync(join(tmpdir(), 'sink-writing-')), 'sink.sqlite'), { tz: sheets.tz });
+  const db = openDatabase(join(tempDir('sink-writing-'), 'sink.sqlite'), { tz: sheets.tz });
   const r = importLines(db, events().map((e) => JSON.stringify(e)).join('\n'), { source: 'writing', name: 'writing' });
   assert.equal(r.inserted, 9, JSON.stringify(r));
   return db;

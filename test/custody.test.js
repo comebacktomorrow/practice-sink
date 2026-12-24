@@ -2,7 +2,6 @@
 // the custody test's entries and arms, custody's clock, release and lapse, and the phone's plan view.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import Database from 'better-sqlite3';
@@ -14,6 +13,7 @@ import {
   ALLOCATION_SHA256, CUSTODY_TERRAIN_VERSION, hasAllocation, allocation, custodyPass, custodyPlans, custodyStatus,
   openCustodyTerrain, setCustodyOn,
 } from '../src/custody.js';
+import { tempDir } from './tmp.js';
 
 // Entering an item needs the pinned allocation list, which a public copy of the sink doesn't have.
 const needsList = (name, fn) => test(name, { skip: !hasAllocation() && 'no custody allocation list in this copy' }, fn);
@@ -25,7 +25,7 @@ const iso = (s) => new Date(s).toISOString();
 const plus = (ts, days) => new Date(Date.parse(ts) + days * 864e5).toISOString();
 
 function store() {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sink-custody-'));
+  const dir = tempDir('sink-custody-');
   const db = openDatabase(path.join(dir, 'sink.sqlite'), { tz: TZ });
   const subject = db.prepare('INSERT INTO subject_ref (id, characters, type, level) VALUES (?, ?, ?, ?)');
   subject.run(101, '末', 'kanji', 5);
@@ -96,7 +96,7 @@ needsList('the allocation list is the pinned one', () => {
   assert.equal(list.seed, 20261117);
   assert.equal(list.strata.kanji.length, 400);
   assert.equal(list.strata.other[0], 'control');
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sink-alloc-'));
+  const dir = tempDir('sink-alloc-');
   const bad = path.join(dir, 'allocation.json');
   fs.writeFileSync(bad, JSON.stringify({ ...list, seed: 1 }));
   assert.throws(() => allocation(bad), new RegExp(ALLOCATION_SHA256));

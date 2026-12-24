@@ -2,14 +2,14 @@
 // japanese-apps docs/SUMI-ONE-SINK-PLAN.md). Layer 0 keeps the line as it came; Layer 1 reads the
 // subject the character names, among kanji only, and only when exactly one kanji has it.
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { openDatabase, ROLLUP_TABLES } from '../src/db.js';
 import { importLines, rebuildRollups } from '../src/ingest.js';
 import { kanjiResolver, lacksSubject, withSubjects } from '../src/subjects.js';
+import { tempDir } from './tmp.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const read = (name) => JSON.parse(readFileSync(join(here, 'fixtures', name), 'utf8'));
@@ -19,7 +19,7 @@ const sheetsFile = read('sheet-events.json');
 const fixtureSheet = (Array.isArray(sheetsFile) ? sheetsFile : sheetsFile.events).find((e) => e?.kind === 'sheet');
 
 function freshDb() {
-  const db = openDatabase(join(mkdtempSync(join(tmpdir(), 'sink-subjects-')), 'sink.sqlite'), { tz: 'Australia/Brisbane' });
+  const db = openDatabase(join(tempDir('sink-subjects-'), 'sink.sqlite'), { tz: 'Australia/Brisbane' });
   const add = db.prepare('INSERT INTO subject_ref (id, characters, type, level) VALUES (?, ?, ?, ?)');
   add.run(476, '木', 'kanji', 1);
   add.run(2500, '木', 'vocabulary', 1);   // the word 木: the same character, never the one meant

@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
@@ -11,13 +10,14 @@ import { BUNDLE_FORMAT, LABEL_VERSION, LINK_TYPES, LINKS_VERSION, RELATION_ORDER
 import { KIND_OF, TYPE_LABEL } from '../web/landscape/lib/model.js';
 import { createReceiver } from '../src/serve.js';
 import { TokenStore } from '../src/tokens.js';
+import { tempDir } from './tmp.js';
 
 // The meaning bundle (meaningbundle.js): the terrain data the phone's own meaning labels read.
 const here = path.dirname(fileURLToPath(import.meta.url));
 const TERRAIN_SQL = fs.readFileSync(path.join(here, 'fixtures', 'terrain-format-fixture.sql'), 'utf8');
 
 function fixtureTerrain() {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sink-bundle-'));
+  const dir = tempDir('sink-bundle-');
   const file = path.join(dir, 'terrain.sqlite');
   const t = new Database(file);
   t.exec(TERRAIN_SQL);
@@ -111,7 +111,7 @@ test('the phone fetches the bundle with its push token, and again only when it c
   const t = new Database(file, { readonly: true });
   const version = t.prepare("SELECT value FROM meta WHERE key = 'version'").get().value;
   t.close();
-  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'sink-serve-'));
+  const dataDir = tempDir('sink-serve-');
   const tokens = new TokenStore(dataDir);
   const { token } = tokens.create('test phone');
   const db = openDatabase(path.join(dataDir, 'sink.sqlite'), { tz: 'Australia/Brisbane' });

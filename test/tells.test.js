@@ -2,8 +2,7 @@
 // handover's §5): a kept recall read against its look-alikes with the pinned module and table, the writing page's
 // payloads, and David's labels. 午 and 牛 in a terrain of their own, with KanjiVG's paths, as the terrain carries them.
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
@@ -17,6 +16,7 @@ import { createWritingPage } from '../src/writingpage.js';
 import { flattenPath, recallVerdicts, recallWriting, tolerancesFor, JUDGE_VERSION } from '../vendor/sumi-judge/assess.js';
 import { tellsOf } from '../vendor/sumi-judge/tells.js';
 import { site } from './admin-site.js';
+import { tempDir } from './tmp.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const trials = JSON.parse(readFileSync(join(here, 'fixtures', 'trial-events.json'), 'utf8'));
@@ -56,7 +56,7 @@ function recallOf(n, char, ink, over = {}) {
     strokes: r.strokes.map((s) => ({ i: s.ref, n: s.ref, user: s.user, status: s.status, score: s.score, reasons: s.reasons })), ink, ...over };
 }
 function storeWith(events) {
-  const db = openDatabase(join(mkdtempSync(join(tmpdir(), 'sink-tells-')), 'sink.sqlite'), { tz: 'Australia/Brisbane' });
+  const db = openDatabase(join(tempDir('sink-tells-'), 'sink.sqlite'), { tz: 'Australia/Brisbane' });
   const r = importLines(db, events.map((e) => JSON.stringify(e)).join('\n'), { source: 'tells', name: 'tells' });
   assert.equal(r.inserted, events.length, JSON.stringify(r));
   return db;

@@ -1,11 +1,10 @@
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import { openDatabase } from '../src/db.js';
 import { importLines } from '../src/ingest.js';
 import { batchReport, latestBatch } from '../src/batchreport.js';
+import { tempDir } from './tmp.js';
 
 let n = 0;
 const id = () => `00000000-0000-4000-8000-${String(++n).padStart(12, '0')}`;
@@ -14,7 +13,7 @@ const start = (session, ts, revision) =>
   ev('capture-state', ts, { session_id: session, trigger: 'session_start', review_kind: 'srs', fork_revision: revision, practice_session: false });
 
 test('batch: the latest run of sessions, refused and missing results, and what each wrong answer was given', () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sink-batch-'));
+  const dir = tempDir('sink-batch-');
   const db = openDatabase(path.join(dir, 'sink.sqlite'), { tz: 'Australia/Brisbane' });
   db.prepare('INSERT INTO subject_ref (id, characters, type, level) VALUES (?, ?, ?, ?)').run(21400, '罪', 'kanji', 32);
   db.prepare('INSERT INTO subject_ref (id, characters, type, level) VALUES (?, ?, ?, ?)').run(22380, '罪', 'vocabulary', 32);
@@ -95,7 +94,7 @@ test('batch: the latest run of sessions, refused and missing results, and what e
 });
 
 test('batch: a run of skips is one deferral, with how it ended', () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sink-batch-defer-'));
+  const dir = tempDir('sink-batch-defer-');
   const db = openDatabase(path.join(dir, 'sink.sqlite'), { tz: 'Australia/Brisbane' });
   const skip = (ts, subject, axis) => ev('answer', ts, { session_id: 'd', subject_id: subject, axis, context: 'skipped', skipped_via: 'empty_submit' });
   const right = (ts, subject, axis) => ev('answer', ts, { session_id: 'd', subject_id: subject, axis, context: 'normal', checker_result: 'precise', is_correct: true, marked: true });
@@ -115,7 +114,7 @@ test('batch: a run of skips is one deferral, with how it ended', () => {
 });
 
 test('batch: Near Miss shows the weak kanji, which is not an item chosen', () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sink-batch-weak-'));
+  const dir = tempDir('sink-batch-weak-');
   const db = openDatabase(path.join(dir, 'sink.sqlite'), { tz: 'Australia/Brisbane' });
   db.prepare('INSERT INTO subject_ref (id, characters, type, level) VALUES (?, ?, ?, ?)').run(23010, '岩塩', 'vocabulary', 20);
   db.prepare('INSERT INTO subject_ref (id, characters, type, level) VALUES (?, ?, ?, ?)').run(21160, '岩', 'kanji', 10);

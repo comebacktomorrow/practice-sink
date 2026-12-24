@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
@@ -11,6 +10,7 @@ import { openTerrain } from '../src/readingsplit.js';
 import { createReceiver } from '../src/serve.js';
 import { createKanjiSwapsFeed, kanjiSwaps, SWAPS_VERSION } from '../src/swaps.js';
 import { TokenStore } from '../src/tokens.js';
+import { tempDir } from './tmp.js';
 
 // Kanji swaps (batch 3, C), against the reading split's hand-cut terrain.
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -27,7 +27,7 @@ const wrong = (subject, text, ts) => ev('answer', ts, {
 // Fixture ids: 嫌悪感 22750, 感 21100, 想 21090, 感想 22220; 岩塩 23010, 岩 21160, 岸 20980; 固まる 22730, 固 21120,
 // 困 21320, 困る 22370.
 function setup() {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sink-swaps-'));
+  const dir = tempDir('sink-swaps-');
   const file = path.join(dir, 'terrain.sqlite');
   const t = new Database(file);
   t.exec(TERRAIN_SQL);

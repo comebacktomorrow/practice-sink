@@ -1,12 +1,11 @@
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 
 import { openDatabase } from '../src/db.js';
 import { importLines } from '../src/ingest.js';
 import { outcome, retypeReport } from '../src/retypes.js';
+import { tempDir } from './tmp.js';
 
 test('what a retype did', () => {
   const acc = ['ゆうやけ'];
@@ -28,7 +27,7 @@ const answer = (ts, enc, text, correct) => ({
 });
 
 test('report retypes: by account, seen or not, and changed after the review', () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sink-retypes-'));
+  const dir = tempDir('sink-retypes-');
   const db = openDatabase(path.join(dir, 'sink.sqlite'), { tz: 'Australia/Brisbane' });
   const a1 = answer('2026-11-22T01:00:00.000Z', 'e1', 'ゆやけ', false);
   const a2 = answer('2026-11-22T01:00:10.000Z', 'e1', 'よやけ', false); // further, before any reveal

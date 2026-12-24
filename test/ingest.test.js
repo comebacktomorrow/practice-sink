@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { openDatabase, ROLLUP_TABLES } from '../src/db.js';
 import { importLines, rebuildIfStale, rebuildRollups } from '../src/ingest.js';
 import { lessons, residual, wrongMost } from '../src/reports.js';
+import { tempDir } from './tmp.js';
 
 const TZ = 'Australia/Brisbane';
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -14,7 +14,7 @@ const FIXTURE = fs.readFileSync(path.join(here, 'fixtures', 'tsurukame-synthetic
 const fixtureLines = FIXTURE.trim().split('\n');
 
 function freshDb(tz = TZ) {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sink-test-'));
+  const dir = tempDir('sink-test-');
   const file = path.join(dir, 'sink.sqlite');
   return { db: openDatabase(file, { tz }), file };
 }
@@ -225,7 +225,7 @@ test('an answer that names its subject fills a gap in the subject list, never ov
   const fs = await import('node:fs');
   const os = await import('node:os');
   const path = await import('node:path');
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sink-subject-'));
+  const dir = tempDir('sink-subject-');
   const db = openDatabase(path.join(dir, 'sink.sqlite'), { tz: 'Australia/Brisbane' });
   db.prepare("INSERT INTO subject_ref (id, characters, type, level) VALUES (21490, '領', 'kanji', 41)").run();
   const answer = (id, subject, ref) => JSON.stringify({

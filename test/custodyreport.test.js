@@ -1,8 +1,6 @@
 // The custody test's reports (src/custodyreport.js): sessions done and missed, holds, days with
 // Recovery off, and the per-arm counts that stay shut until the analysis date (D35 A8).
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import Database from 'better-sqlite3';
@@ -13,6 +11,7 @@ import { CUSTODY_TERRAIN_VERSION, hasAllocation, custodyPass, openCustodyTerrain
 import {
   custodyExposure, custodyReport, outcomeReviews, printCustody, printExposure, printStacks, stacksReport, weekOf,
 } from '../src/custodyreport.js';
+import { tempDir } from './tmp.js';
 
 // Entering an item needs the pinned allocation list, which a public copy of the sink doesn't have.
 const needsList = (name, fn) => test(name, { skip: !hasAllocation() && 'no custody allocation list in this copy' }, fn);
@@ -29,7 +28,7 @@ const HELD = 104;
 const CONTROL = 103;
 
 function store() {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sink-custodyreport-'));
+  const dir = tempDir('sink-custodyreport-');
   const db = openDatabase(path.join(dir, 'sink.sqlite'), { tz: TZ });
   const subject = db.prepare('INSERT INTO subject_ref (id, characters, type, level) VALUES (?, ?, ?, ?)');
   const learnt = db.prepare('INSERT INTO learnt_ref (subject_id, started_at, srs_stage, passed_at) VALUES (?, ?, ?, ?)');

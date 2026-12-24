@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
@@ -9,15 +8,15 @@ import Database from 'better-sqlite3';
 import { custodyOnFrom, hasAllocation, setCustodyOn } from '../src/custody.js';
 import { openDatabase } from '../src/db.js';
 import { buildMeaningBundle } from '../src/meaningbundle.js';
+import { tempDir } from './tmp.js';
 
 // What a copy of the sink does without this learner's own files: custody can't start without its
 // allocation list, and the phone's data can be made with no store and no running sink.
 const here = path.dirname(fileURLToPath(import.meta.url));
 const CLI = path.join(here, '..', 'src', 'cli.js');
-const tempDir = () => fs.mkdtempSync(path.join(os.tmpdir(), 'sink-standalone-'));
 
 test('custody cannot be switched on without its allocation list, or with an altered one', () => {
-  const dir = tempDir();
+  const dir = tempDir('sink-standalone-');
   const db = openDatabase(path.join(dir, 'sink.sqlite'), { tz: 'UTC' });
   const missing = path.join(dir, 'allocation.json');
   assert.equal(hasAllocation(missing), false);
@@ -29,7 +28,7 @@ test('custody cannot be switched on without its allocation list, or with an alte
 });
 
 test('phone-data writes the same data as the receiver, and makes no store', () => {
-  const dir = tempDir();
+  const dir = tempDir('sink-standalone-');
   const terrain = path.join(dir, 'terrain.sqlite');
   const t = new Database(terrain);
   t.exec(fs.readFileSync(path.join(here, 'fixtures', 'terrain-format-fixture.sql'), 'utf8'));

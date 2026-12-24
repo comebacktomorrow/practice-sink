@@ -1,16 +1,16 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import { openDatabase } from '../src/db.js';
 import { listModels, rangeOf } from '../src/meaningmodels.js';
 import { createReceiver } from '../src/serve.js';
 import { TokenStore } from '../src/tokens.js';
+import { tempDir } from './tmp.js';
 
 // On-device meaning models (meaningmodels.js): listed, and their files served, to a push token.
 function modelDir() {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sink-models-'));
+  const dir = tempDir('sink-models-');
   const m = path.join(dir, 'tiny-model');
   fs.mkdirSync(path.join(m, 'Tiny.mlpackage'), { recursive: true });
   fs.writeFileSync(path.join(m, 'Tiny.mlpackage', 'weights.bin'), Buffer.alloc(1000, 7));
@@ -34,7 +34,7 @@ test('the list has every model with a manifest', () => {
 
 test('a phone fetches a model\'s manifest and listed files with its push token, and nothing else', async () => {
   const dir = modelDir();
-  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'sink-serve-'));
+  const dataDir = tempDir('sink-serve-');
   const tokens = new TokenStore(dataDir);
   const { token } = tokens.create('test phone');
   const db = openDatabase(path.join(dataDir, 'sink.sqlite'), { tz: 'Australia/Brisbane' });

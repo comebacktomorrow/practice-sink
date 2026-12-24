@@ -2,8 +2,6 @@
 // `sumi-tuning`): a kept tuning made current on the writing page, read by Sumi's server at its next fetch.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { mkdtempSync } from 'node:fs';
-import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
@@ -11,11 +9,12 @@ import { openDatabase } from '../src/db.js';
 import { createReceiver } from '../src/serve.js';
 import { TokenStore } from '../src/tokens.js';
 import { checksTuning, currentTuning, keepTuning, setChecksTuning, setCurrentTuning, sumiTuning, tuningsIn } from '../src/writing.js';
+import { tempDir } from './tmp.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const GOLDEN = join(here, 'fixtures', 'sumi-tuning.json');
 const fresh = () => {
-  const dir = mkdtempSync(join(tmpdir(), 'sink-tuning-'));
+  const dir = tempDir('sink-tuning-');
   return { dir, db: openDatabase(join(dir, 'sink.sqlite'), { tz: 'Australia/Brisbane' }) };
 };
 const at = (s) => () => new Date(s);

@@ -1,10 +1,9 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import os from 'node:os';
-import path from 'node:path';
 import { test } from 'node:test';
 import { levelsGranted, WaniKaniError, WaniKaniToken, waniKaniClient } from '../src/wanikani.js';
 import { site } from './admin-site.js';
+import { tempDir } from './tmp.js';
 
 // A made-up token of the right shape. Nothing here reaches WaniKani: the client is faked.
 const TOKEN = '0f1e2d3c-4b5a-4968-8776-a5b4c3d2e1f0';
@@ -24,7 +23,7 @@ function fakeClient({ refuse = false, calls = [] } = {}) {
   });
 }
 
-const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'sink-wk-'));
+const tmp = () => tempDir('sink-wk-');
 
 test('the token is kept only when WaniKani accepts it, readable by this account alone', async () => {
   const dir = tmp();

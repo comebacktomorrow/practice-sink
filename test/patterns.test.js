@@ -1,6 +1,4 @@
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import Database from 'better-sqlite3';
@@ -8,6 +6,7 @@ import { openDatabase, ROLLUP_TABLES } from '../src/db.js';
 import { importLines, rebuildRollups } from '../src/ingest.js';
 import { repeats, verdicts, x1 } from '../src/patterns.js';
 import { meaningKey } from '../src/rollups.js';
+import { tempDir } from './tmp.js';
 
 // The cases are David's: 非 answered "guilt" day after day and accounted as 罪 (TAXONOMY.md §11c),
 // and 非 answered ざい and "crime" in one encounter, both 罪's (X1).
@@ -16,7 +15,7 @@ const TSUMI = 21400;
 const KANASHII = 21040;
 
 function sink() {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sink-patterns-'));
+  const dir = tempDir('sink-patterns-');
   const db = openDatabase(path.join(dir, 'sink.sqlite'), { tz: 'Australia/Brisbane' });
   const ref = db.prepare('INSERT INTO subject_ref (id, characters, type, level) VALUES (?, ?, ?, ?)');
   ref.run(HI, '非', 'kanji', 31);

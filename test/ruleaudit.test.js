@@ -2,7 +2,6 @@
 // fixture, its place in the batch report, and the second opinion's report set beside it (D33).
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
@@ -13,6 +12,7 @@ import { openTerrain } from '../src/readingsplit.js';
 import { ruleAudit } from '../src/ruleaudit.js';
 import { batchReport } from '../src/batchreport.js';
 import { opinionPackets, report } from '../src/opinion.js';
+import { tempDir } from './tmp.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 let n = 0;
@@ -20,7 +20,7 @@ const uuid = () => `00000000-0000-4000-8000-${String(++n).padStart(12, '0')}`;
 const ev = (kind, ts, body) => ({ id: uuid(), v: 1, ts, device: 'd', producer: 'tsurukame', kind, ...body });
 
 function setup() {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sink-ruleaudit-'));
+  const dir = tempDir('sink-ruleaudit-');
   const file = path.join(dir, 'terrain.sqlite');
   const t = new Database(file);
   t.exec(fs.readFileSync(path.join(here, 'fixtures', 'terrain-format-fixture.sql'), 'utf8'));
