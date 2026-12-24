@@ -132,7 +132,8 @@ numbered D1 onwards. You don't need them. Real answers and study results from th
 
 ## Contributing
 
-Run the tests with `npm test`.
+Run the tests with `npm test`. A test makes its temporary folders with `tempDir` from `test/tmp.js`, which removes them
+when the run ends.
 
 Nothing of WaniKani's goes in this repository, tests included: no item ids, levels, meanings or links. Test items are
 made up, with ids from 20010. `.githooks/check-public.py` looks for private things in every commit before it is pushed.

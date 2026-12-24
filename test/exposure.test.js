@@ -2,13 +2,13 @@
 // Sumi's last writing of its kanji before it, on the character.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { openDatabase } from '../src/db.js';
 import { importLines } from '../src/ingest.js';
 import { band, exposureSummary, kanjiIn, sumiExposure } from '../src/exposure.js';
+import { tempDir } from './tmp.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 
@@ -27,7 +27,7 @@ test('exposure: kanjiIn takes the kanji of a word once each, and not 々 or kana
 });
 
 test('exposure: each phone answer has the hours since Sumi last wrote its kanji, joined on the character', () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sink-exposure-'));
+  const dir = tempDir('sink-exposure-');
   const db = openDatabase(path.join(dir, 'sink.sqlite'), { tz: 'Australia/Brisbane' });
   const ref = db.prepare('INSERT INTO subject_ref (id, characters, type, level) VALUES (?, ?, ?, 1)');
   ref.run(20650, '学', 'kanji');

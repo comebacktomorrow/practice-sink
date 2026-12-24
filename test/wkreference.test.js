@@ -1,15 +1,14 @@
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import Database from 'better-sqlite3';
 import { openDatabase } from '../src/db.js';
 import { waniKaniClient } from '../src/wanikani.js';
 import { referenceStatus, syncReference } from '../src/wkreference.js';
+import { tempDir } from './tmp.js';
 
 function sink() {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sink-wkref-'));
+  const dir = tempDir('sink-wkref-');
   const db = openDatabase(path.join(dir, 'sink.sqlite'), { tz: 'Australia/Brisbane' });
   // As the 2026-09-20 cache left them: 塩素 unknown, 倒 started.
   db.prepare("INSERT INTO subject_ref VALUES (21370, '倒', 'kanji', 40)").run();
@@ -91,7 +90,7 @@ test('each started subject keeps its SRS stage and its passed and burned dates',
 });
 
 test('an older database gains the columns, and forgets the assignments watermark so they are filled', () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sink-migrate-'));
+  const dir = tempDir('sink-migrate-');
   const file = path.join(dir, 'sink.sqlite');
   openDatabase(file, { tz: 'Australia/Brisbane' }).close();
   // Put it back in the shape it had before 2026-09-28: a two-column learnt_ref and a watermark.

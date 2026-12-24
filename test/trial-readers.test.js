@@ -6,7 +6,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
@@ -21,6 +20,7 @@ import { openTerrain, Terrain } from '../src/readingsplit.js';
 import { replay } from '../src/replay.js';
 import { tileReport } from '../src/tilereport.js';
 import { legacyToTrial } from '../src/trial.js';
+import { tempDir } from './tmp.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const TZ = 'Australia/Brisbane';
@@ -31,7 +31,7 @@ const ev = (kind, ts, body) => ({ id: id(), v: 1, ts, device: 'd', producer: 'ts
 /** The events as the fork writes them, and the same converted: answers become trials. */
 function both(events, setup = () => {}) {
   const make = (lines) => {
-    const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'sink-trial-readers-')), 'sink.sqlite');
+    const file = path.join(tempDir('sink-trial-readers-'), 'sink.sqlite');
     const db = openDatabase(file, { tz: TZ });
     setup(db);
     const c = importLines(db, lines.join('\n'), { source: 't', name: 't' });
@@ -141,7 +141,7 @@ test('bin/custody-triggers reads converted answers the same', { skip: !fs.exists
 test('bin/leech-test\'s input, the learner payload, reads converted answers the same', () => {
   // leech-test reads no answer line itself: it reads learnerPayload (answer_day and wrong_answer,
   // which a trial fills as an answer does), so this is the whole of what it sees.
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sink-trial-leech-'));
+  const dir = tempDir('sink-trial-leech-');
   const tfile = path.join(dir, 'terrain.sqlite');
   const t = new Database(tfile);
   t.exec(fs.readFileSync(path.join(here, 'fixtures', 'terrain-format-fixture.sql'), 'utf8'));

@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
@@ -9,13 +8,14 @@ import { causes, changeKinds, HABIT_MIN_WORDS } from '../src/causes.js';
 import { openDatabase } from '../src/db.js';
 import { importLines } from '../src/ingest.js';
 import { Terrain, splitLabel } from '../src/readingsplit.js';
+import { tempDir } from './tmp.js';
 
 // David's cases from the 2026-11-20 snapshot: rendaku put where none belongs on 市町村, 強制 and 倒産
 // (a habit: three different words), and 登山 answered とさん in two encounters (held).
 const WORDS = { 22410: '倒産', 5001: '市町村', 5002: '強制', 5003: '登山' };
 
 function sink() {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sink-causes-'));
+  const dir = tempDir('sink-causes-');
   const db = openDatabase(path.join(dir, 'sink.sqlite'), { tz: 'Australia/Brisbane' });
   const ref = db.prepare('INSERT INTO subject_ref (id, characters, type, level) VALUES (?, ?, ?, ?)');
   for (const [id, ch] of Object.entries(WORDS)) ref.run(Number(id), ch, 'vocabulary', 20);

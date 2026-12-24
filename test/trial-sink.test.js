@@ -5,8 +5,7 @@
 // trial_day projected back to answer_day's key must equal answer_day (the plan's §5.2). The
 // legacy path itself is unchanged and keeps its own tests (ingest, sumi-events).
 import assert from 'node:assert/strict';
-import { existsSync, mkdtempSync, readFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
@@ -15,6 +14,7 @@ import { openDatabase, ROLLUP_TABLES, rollupsStale, SCHEMA_VERSION } from '../sr
 import { importLines, rebuildIfStale, rebuildRollups } from '../src/ingest.js';
 import { status } from '../src/reports.js';
 import { legacyToTrial } from '../src/trial.js';
+import { tempDir } from './tmp.js';
 
 const TZ = 'Australia/Brisbane';
 const here = dirname(fileURLToPath(import.meta.url));
@@ -23,7 +23,7 @@ const vectors = JSON.parse(read('trial-vectors.json')).cases;
 const synthetic = read('tsurukame-synthetic.jsonl').trim().split('\n');
 
 function freshDb(tz = TZ) {
-  const file = join(mkdtempSync(join(tmpdir(), 'sink-trial-')), 'sink.sqlite');
+  const file = join(tempDir('sink-trial-'), 'sink.sqlite');
   return { db: openDatabase(file, { tz }), file };
 }
 const load = (db, lines, source = 'fixture') => importLines(db, lines.join('\n'), { source, name: source });

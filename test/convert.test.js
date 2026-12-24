@@ -3,8 +3,7 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
@@ -12,6 +11,7 @@ import Database from 'better-sqlite3';
 import { convertStore, verifyConversion } from '../src/convert.js';
 import { openDatabase, ROLLUP_TABLES } from '../src/db.js';
 import { importLines } from '../src/ingest.js';
+import { tempDir } from './tmp.js';
 
 const TZ = 'Australia/Brisbane';
 const here = dirname(fileURLToPath(import.meta.url));
@@ -48,7 +48,7 @@ const extra = [
 const BIN = join(here, '..', 'bin');
 const noBin = !existsSync(join(BIN, 'custody-triggers')) && 'no bin/ here: the checks run on the Mac';
 
-const dir = () => mkdtempSync(join(tmpdir(), 'sink-convert-'));
+const dir = () => tempDir('sink-convert-');
 const sha = (file) => createHash('sha256').update(readFileSync(file)).digest('hex');
 
 /** An old-shaped store: the fixtures imported as producers wrote them, with reference data. */

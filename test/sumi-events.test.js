@@ -11,13 +11,13 @@
 // step S2, trial-events.json beside it.)
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { existsSync, mkdtempSync, readFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { openDatabase } from '../src/db.js';
 import { envelopeProblem, importLines } from '../src/ingest.js';
 import { trialProblem } from '../src/trial.js';
+import { tempDir } from './tmp.js';
 
 const VECTORS = process.env.SUMI_EVENT_VECTORS
   || join(dirname(fileURLToPath(import.meta.url)), '../../sumi-kanji/test/fixtures/writing-events.json');
@@ -77,7 +77,7 @@ test('the same event twice is one event, by its id', { skip: missing }, () => {
  * bucket shape, so the comparison with Sumi's own buckets is whole rather than a few fields.
  */
 function bucketsFrom({ tz, events }, expectTable) {
-  const db = openDatabase(join(mkdtempSync(join(tmpdir(), 'sink-sumi-')), 'sink.sqlite'), { tz });
+  const db = openDatabase(join(tempDir('sink-sumi-'), 'sink.sqlite'), { tz });
   const c = importLines(db, events.map((e) => JSON.stringify(e)).join('\n'), { source: 'sumi-vectors', name: 'sumi-vectors' });
   assert.equal(c.rejected, 0);
   assert.equal(c.unrolled, 0, `an event in the vectors reached no ${expectTable} row`);

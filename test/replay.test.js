@@ -1,12 +1,11 @@
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import { openDatabase } from '../src/db.js';
 import { importLines } from '../src/ingest.js';
 import Database from 'better-sqlite3';
 import { MEANING_RANKS, RANKED_VERSIONS, replay, ruleOrder, withMainMeaning } from '../src/replay.js';
+import { tempDir } from './tmp.js';
 
 let n = 0;
 const id = () => `00000000-0000-4000-8000-${String(++n).padStart(12, '0')}`;
@@ -26,7 +25,7 @@ test('the rule order is the fork\'s: exact first, then more sources, look-alikes
 });
 
 test('replay: history from earlier encounters reorders the tiles; the same encounter does not count', () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sink-replay-'));
+  const dir = tempDir('sink-replay-');
   const db = openDatabase(path.join(dir, 'sink.sqlite'), { tz: 'Australia/Brisbane' });
   // 域 (10) answered wrong, 領 (20) on the tiles but ranked second behind 地 (30), which is exact.
   const tiles = { offered: [{ subject_id: 30, sources: ['meaning_exact'] }], chosen_sources: [['visually_similar']] };
@@ -52,7 +51,7 @@ test('replay: history from earlier encounters reorders the tiles; the same encou
 });
 
 test('replay with a terrain: meaning links, and a shared part counts only in the same slot', () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sink-replay-t-'));
+  const dir = tempDir('sink-replay-t-');
   const db = openDatabase(path.join(dir, 'sink.sqlite'), { tz: 'Australia/Brisbane' });
   // 敵 (10) answered まい. Two tiles read まい exactly and share a radical with 敵: 毎 (11, lower id,
   // 攵-less: the shared radical sits elsewhere) and 枚 (12, 攵 on the right of both). A third, 領-like

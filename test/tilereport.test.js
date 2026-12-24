@@ -1,19 +1,18 @@
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import Database from 'better-sqlite3';
 import { openDatabase } from '../src/db.js';
 import { importLines } from '../src/ingest.js';
 import { tileReport } from '../src/tilereport.js';
+import { tempDir } from './tmp.js';
 
 let n = 0;
 const id = () => `00000000-0000-4000-8000-${String(++n).padStart(12, '0')}`;
 const ev = (kind, ts, body) => ({ id: id(), v: 1, ts, device: 'd', producer: 'tsurukame', kind, ...body });
 
 test('tiles: sources credited on the chosen tile, searches and the asked item kept apart, and the gate', () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sink-tiles-'));
+  const dir = tempDir('sink-tiles-');
   const db = openDatabase(path.join(dir, 'sink.sqlite'), { tz: 'Australia/Brisbane' });
   const a1 = ev('answer', '2026-09-26T01:00:00Z', { subject_id: 21260, axis: 'meaning', context: 'normal', is_correct: false });
   const a2 = ev('answer', '2026-09-26T01:01:00Z', { subject_id: 21490, axis: 'meaning', context: 'normal', is_correct: false });
@@ -57,7 +56,7 @@ test('tiles: sources credited on the chosen tile, searches and the asked item ke
 });
 
 test('tiles: containment is followed to the bottom, through a radical that is also a kanji', () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sink-tiles-contains-'));
+  const dir = tempDir('sink-tiles-contains-');
   const db = openDatabase(path.join(dir, 'sink.sqlite'), { tz: 'Australia/Brisbane' });
   // 資金 (22490) "free", accounted 欠 (23210) afterwards: 資金 ⊃ 資 (21450) ⊃ 次 (radical 23220) = 次 (kanji
   // 23230) ⊃ 欠. Four steps; no direct relation and nothing two steps away.
@@ -82,7 +81,7 @@ test('tiles: containment is followed to the bottom, through a radical that is al
 });
 
 test('tiles: where the chosen tile sat, by the order shown', () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sink-tiles-pos-'));
+  const dir = tempDir('sink-tiles-pos-');
   const db = openDatabase(path.join(dir, 'sink.sqlite'), { tz: 'Australia/Brisbane' });
   const events = [];
   const pick = (ts, order, position, others) => {

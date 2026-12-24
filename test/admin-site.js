@@ -1,17 +1,16 @@
 // The token page on a throwaway receiver, driven like a browser on it. Shared by the tests of
 // the page's sections. Over plain HTTP here; the real one is HTTPS only.
 
-import fs from 'node:fs';
 import http from 'node:http';
-import os from 'node:os';
 import path from 'node:path';
 import { openDatabase } from '../src/db.js';
 import { createAdmin } from '../src/admin.js';
 import { createReceiver } from '../src/serve.js';
 import { AdminPassword, TokenStore } from '../src/tokens.js';
+import { tempDir } from './tmp.js';
 
 export function tmp() {
-  return fs.mkdtempSync(path.join(os.tmpdir(), 'sink-admin-'));
+  return tempDir('sink-admin-');
 }
 
 // `dataDir` reuses another site's directory: the same receiver, restarted.
