@@ -6,7 +6,7 @@ import path from 'node:path';
 import { test } from 'node:test';
 import { openDatabase, ROLLUP_TABLES } from '../src/db.js';
 import { importLines, rebuildRollups } from '../src/ingest.js';
-import { halfHash, halfOf, leechListStatus, makeLeechList, releaseLeechList } from '../src/leechlist.js';
+import { copyLeechList, halfHash, halfOf, leechListStatus, makeLeechList, releaseLeechList } from '../src/leechlist.js';
 import { createSumiFeed, sumiFeed } from '../src/readapi.js';
 import { tempDir } from './tmp.js';
 
@@ -84,6 +84,19 @@ test('it counts what Sumi had taught when it was made, and has since', () => {
   assert.deepEqual([sum('kanji'), sum('taught_before'), sum('taught_now')], [3, 1, 1]);
   send(db, 'sheet', sheet(['四', '七'], true));
   assert.deepEqual([sum('kanji'), sum('taught_before'), sum('taught_now')], [3, 1, 2]);
+});
+
+test('a test store: what was taught there counts, and it can take the same list', () => {
+  const live = sink(), other = sink();
+  send(other, 'sheet', sheet(['四'], true));
+  assert.throws(() => copyLeechList(other, live), /no leech list/);
+  makeLeechList(live, { now: NOW, other });
+  assert.equal(live.prepare("SELECT taught_before FROM leech_list WHERE char = '四'").pluck().get(), 1);
+  other.prepare('UPDATE lifetime_ref SET meaning_incorrect = 20').run();
+  makeLeechList(other, { now: NOW });
+  releaseLeechList(other, { now: NOW });
+  copyLeechList(other, live);
+  assert.deepEqual(sumiFeed(other, null, { now: NOW }).leeches, sumiFeed(live, null, { now: NOW }).leeches);
 });
 
 test('the feed is made again when the list is made and when it is released', () => {

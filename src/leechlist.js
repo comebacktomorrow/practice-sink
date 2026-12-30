@@ -48,8 +48,9 @@ export function taughtInSumi(db) {
 /**
  * Takes the list: every kanji passed, not burned and scoring 1 or more on the fork's leech score, at any stage.
  * Refused a second time, and refused on a WaniKani copy older than a day, since it cannot be taken again.
+ * `other` is a second store Sumi has been writing to (a test sink's): a kanji taught there is marked as taught too.
  */
-export function makeLeechList(db, { now = new Date() } = {}) {
+export function makeLeechList(db, { now = new Date(), other = null } = {}) {
   if (meta(db, 'leech_list_made_at')) throw new Error('the leech list is already made; it does not change');
   const synced = meta(db, 'wk_reference_synced_at');
   if (!synced || now.getTime() - Date.parse(synced) > STALE_HOURS * 36e5) {
@@ -60,11 +61,31 @@ export function makeLeechList(db, { now = new Date() } = {}) {
     WHERE s.type = 'kanji' AND s.characters IS NOT NULL AND r.passed_at IS NOT NULL AND r.burned_at IS NULL`).all()
     .map((r) => ({ ...r, score: standardLeech(r) })).filter((r) => r.score >= 1);
   if (!rows.length) throw new Error('no leeches found, so no list was made');
-  const taught = taughtInSumi(db);
+  const taught = new Set([...taughtInSumi(db), ...(other ? taughtInSumi(other) : [])]);
   const put = db.prepare('INSERT INTO leech_list (char, subject_id, stage, score, half, taught_before) VALUES (?, ?, ?, ?, ?, ?)');
   db.transaction(() => {
     for (const r of rows) put.run(r.characters, r.subject_id, r.srs_stage, r.score, halfOf(r.characters), taught.has(r.characters) ? 1 : 0);
     setMeta(db, 'leech_list_made_at', now.toISOString());
+  }).immediate();
+  return leechListStatus(db);
+}
+
+/**
+ * Takes another store's list as it stands (the live sink's, for a test sink), in place of any this one had, so that a
+ * Sumi reading either is offered the same kanji.
+ */
+export function copyLeechList(db, from) {
+  const made = meta(from, 'leech_list_made_at');
+  if (!made) throw new Error('that store has no leech list to copy');
+  const released = meta(from, 'leech_list_released_at');
+  const put = db.prepare(`INSERT INTO leech_list (char, subject_id, stage, score, half, taught_before)
+    VALUES (@char, @subject_id, @stage, @score, @half, @taught_before)`);
+  db.transaction(() => {
+    db.prepare('DELETE FROM leech_list').run();
+    for (const r of from.prepare('SELECT * FROM leech_list').all()) put.run(r);
+    setMeta(db, 'leech_list_made_at', made);
+    if (released) setMeta(db, 'leech_list_released_at', released);
+    else db.prepare("DELETE FROM meta WHERE key = 'leech_list_released_at'").run();
   }).immediate();
   return leechListStatus(db);
 }
