@@ -3,7 +3,7 @@
 // needs it, the terrain. A new reader is a new payload here, never a query of its own.
 //
 // Versioned payloads (a change to one is a new version, with golden vectors in test/fixtures/):
-// - `sumiFeed`: `sumi-feed` version 1, for Sumi's library (SUMI-FEED.md §2).
+// - `sumiFeed`: `sumi-feed` version 2, for Sumi's library (SUMI-FEED.md §2).
 //
 // The landscape's own payloads (landscape.js: atlas, learner, statistics) are internal and
 // unversioned: the landscape ships with the sink, so they change in the same commit.
@@ -11,9 +11,10 @@
 import { createHash } from 'node:crypto';
 import { accountsOf, exactMatcher, forgivenOf, learntOf } from './landscape.js';
 import { standardLeech } from './leech.js';
+import { leechListKey, leechListPayload } from './leechlist.js';
 import { localDay } from './rollups.js';
 
-export const SUMI_FEED = { api: 'sumi-feed', version: 1 };
+export const SUMI_FEED = { api: 'sumi-feed', version: 2 };
 export const SUMI_FEED_HORIZON = 90;
 
 const round = (x, d) => Math.round(x * 10 ** d) / 10 ** d;
@@ -34,7 +35,8 @@ const contextOf = (context) => (context.startsWith('lesson_quiz') ? 'lesson' : '
 /**
  * The Sumi feed: per kanji, what selection needs and nothing that scores (practice-data.md §1a).
  * Sumi derives its lists (leeches, recent mistakes, recently learnt) from it, under its own
- * settings, so the feed carries dated evidence rather than finished lists.
+ * settings, so the feed carries dated evidence rather than finished lists. The one exception is `leeches`, the
+ * list of leeches Sumi teaches from (leechlist.js): taken once and fixed, null until it is made.
  *
  * Per kanji (keyed by its character), when learnt or answered wrong within the horizon:
  * - `id`, `lv`: WaniKani subject id and level;
@@ -143,13 +145,14 @@ export function sumiFeed(db, terrain, { now = new Date(), horizon = SUMI_FEED_HO
     ...SUMI_FEED,
     computed: now.toISOString(), tz, today, horizon,
     terrain: terrain?.version ?? null,
+    leeches: leechListPayload(db, tz),
     kanji: out,
   };
 }
 
 /**
  * The feed as the receiver serves it: `() => { etag, text }`, computed again only when the inputs
- * (the last import, the last WaniKani sync, the rollups' schema, the reference counts, the terrain)
+ * (the last import, the last WaniKani sync, the rollups' schema, the reference counts, the leech list, the terrain)
  * or the local day move. It runs on the receiver's thread: it reads only the horizon's wrong
  * answers and the reference rows, which is small beside the landscape's work.
  */
@@ -164,6 +167,7 @@ export function createSumiFeed({ db, terrain, now = () => new Date() }) {
       one('SELECT MAX(run_at) FROM imports'), one("SELECT value FROM meta WHERE key = 'wk_reference_synced_at'"),
       one("SELECT value FROM meta WHERE key = 'rollups_schema'"),
       one('SELECT COUNT(*) FROM learnt_ref'), one('SELECT COUNT(*) FROM lifetime_ref'),
+      leechListKey(db),
     ].join('|');
     if (cache?.key !== key) {
       const text = JSON.stringify(sumiFeed(db, terrain, { now: at }));

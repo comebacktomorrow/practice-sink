@@ -44,6 +44,11 @@
 //   custody on <YYYY-MM-DD>       set the custody switch: triggers from that local day enter the test
 //                                 (never before 2027-01-11, D55; refused once the test has bound)
 //   custody pass                  work through the events the custody pass has not yet seen
+//   leech-list status             the leeches Sumi teaches from: counts per half (leechlist.js)
+//   leech-list make [--taught-in <store.sqlite>]  take the list from today's WaniKani copy: once, and it never
+//                                 changes; a kanji taught in the other store counts as taught
+//   leech-list copy <store.sqlite>  a test sink only: take another store's list in place of this one's
+//   leech-list release            let the waiting half be offered too
 //   pacing [--days N] [--apprentice-limit N|none] [--review-target N|none] [--json]
 //                                 lessons recommended today, the sink's answer beside the phone's
 //                                 (src/pacing.js; limits default to the phone's latest for the day)
@@ -73,6 +78,7 @@ import path from 'node:path';
 import Database from 'better-sqlite3';
 import { openDatabase, ROLLUP_TABLES } from './db.js';
 import { importLines, rebuildIfStale, rebuildRollups } from './ingest.js';
+import { copyLeechList, leechListStatus, makeLeechList, releaseLeechList } from './leechlist.js';
 import { CUSTODY_TERRAIN_VERSION, custodyPass, custodyPlans, custodyStatus, openCustodyTerrain, setCustodyOn } from './custody.js';
 import { custodyExposure, custodyReport, printCustody, printExposure, printStacks, stacksReport } from './custodyreport.js';
 import { labelCheck, lessons, monthStart, residual, status, wrongMost } from './reports.js';
@@ -771,6 +777,18 @@ async function main(argv) {
         return 0;
       }
       throw new Error('usage: sink custody status | on <YYYY-MM-DD> | pass');
+    }
+    case 'leech-list': {
+      const usage = 'usage: sink leech-list status | make [--taught-in <store.sqlite>] | copy <store.sqlite> | release';
+      const sub = args[0] ?? 'status';
+      const file = sub === 'copy' ? args[1] : flag(args, '--taught-in');
+      if (!['status', 'make', 'copy', 'release'].includes(sub) || (sub === 'copy' && !file)) throw new Error(usage);
+      const other = file ? new Database(file, { readonly: true, fileMustExist: true }) : null;
+      const db = open();
+      const done = sub === 'make' ? makeLeechList(db, { other }) : sub === 'copy' ? copyLeechList(db, other)
+        : sub === 'release' ? releaseLeechList(db) : leechListStatus(db);
+      console.log(JSON.stringify(done, null, 2));
+      return 0;
     }
     case 'pacing': {
       const json = has(args, '--json');

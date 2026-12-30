@@ -80,7 +80,7 @@ test('the feed: per kanji, dated evidence and the pairs with their axis', () => 
   const { db, terrain } = setup();
   const feed = sumiFeed(db, terrain, { now: NOW });
   assert.equal(feed.api, 'sumi-feed');
-  assert.equal(feed.version, 1);
+  assert.equal(feed.version, 2);
   assert.equal(feed.today, '2026-10-07');
   assert.equal(feed.horizon, 90);
 
