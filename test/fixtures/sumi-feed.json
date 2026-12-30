@@ -1,11 +1,12 @@
 {
   "api": "sumi-feed",
-  "version": 1,
+  "version": 2,
   "computed": "2026-10-07T00:00:00.000Z",
   "tz": "Australia/Brisbane",
   "today": "2026-10-07",
   "horizon": 90,
   "terrain": "v1-730521b4b674",
+  "leeches": null,
   "kanji": {
     "二": {
       "id": 20410,

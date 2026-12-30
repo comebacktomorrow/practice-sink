@@ -670,6 +670,17 @@ CREATE TABLE IF NOT EXISTS rules_disagreement (
   sink       TEXT,
   at         TEXT NOT NULL
 );
+-- The leeches Sumi teaches from, as they were on the day the list was made (leechlist.js). Written once, never
+-- updated: \`half\` is lead (offered first) or held (waits for the release), \`taught_before\` whether Sumi had
+-- taught it by then. When it was made and released is in \`meta\`.
+CREATE TABLE IF NOT EXISTS leech_list (
+  char          TEXT PRIMARY KEY,
+  subject_id    INTEGER NOT NULL,
+  stage         INTEGER,
+  score         REAL NOT NULL,
+  half          TEXT NOT NULL,
+  taught_before INTEGER NOT NULL
+) STRICT;
 `;
 
 export const ROLLUP_TABLES = [

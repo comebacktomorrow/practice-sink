@@ -7,7 +7,7 @@ payload there, never a query of its own.
 
 | Payload | Route | Token | Versioned |
 |---|---|---|---|
-| `sumi-feed` | `GET /v1/feed/sumi` | read | yes: version 1 |
+| `sumi-feed` | `GET /v1/feed/sumi` | read | yes: version 2 |
 | landscape `atlas`, `learner`, `stats`, `pair` | `GET /admin/landscape/data/…` | admin session | no: internal to the landscape, which ships with the sink |
 | `kanji-swaps` | `GET /v1/kanji-swaps` | push (the phone) | yes: `kanji_swaps_v1` |
 | `pacing` | `GET /v1/pacing` | push (the phone) | yes: `pacing_rules_v1` |
@@ -22,19 +22,21 @@ the reader keeps as `secrets/sink-reader.json`.
 new version. Each versioned payload has golden vectors in `test/fixtures/`, checked by hand when
 written and never regenerated from code; the reader's tests read the same file.
 
-## `sumi-feed`, version 1
+## `sumi-feed`, version 2
 
 For Sumi's library: per kanji, what *selection* needs, and nothing that scores (Sumi's
 practice-data.md §1a). Sumi builds its lists (leeches, recent mistakes, recently learnt) from it
 under its own settings. Golden vectors: `test/fixtures/sumi-feed.json`.
 
 Served with an `ETag`; `If-None-Match` answers 304. Recomputed when the last import, the last
-WaniKani sync, the rollups' schema, the reference counts, the terrain or the local day change.
+WaniKani sync, the rollups' schema, the reference counts, the leech list, the terrain or the local day change.
 
 ```
-{ api: "sumi-feed", version: 1,
+{ api: "sumi-feed", version: 2,
   computed: ISO time, tz: the sink's zone, today: local day, horizon: 90,
   terrain: terrain version or null,
+  leeches: null or { made: local day, released: local day or null,
+    kanji: { <character>: { score, half } } },
   kanji: { <character>: Kanji } }
 ```
 
@@ -65,9 +67,15 @@ Pair: `{ id, c, t, ax, dir, by, days }`:
   and a Near Miss had the right item (2026-11-19, japanese-apps PAIR-SCREEN-SPEC §9);
 - `days`: the local days, newest first, within the horizon.
 
+**`leeches`** (new in version 2): the leeches Sumi teaches from, taken once with `sink leech-list make` and fixed from
+then on (`src/leechlist.js`). It is null until then. A kanji is in it if, on the day it was made, it was passed, not
+burned and scored 1 or more, at any stage. `score` is its score that day. `half` is `lead` (offered in Lessons first)
+or `held` (not offered until `released` has a day). The `leech` field on a kanji still moves with WaniKani and is for
+display.
+
 **Never in it:** typed text, accounts, attempt, encounter or session ids, lifetime counts,
 residuals, any blended difficulty, terrain neighbours. Terrain neighbours (shape, parts) are for a
-version 2, with Sumi's Phase 5.
+later version, with Sumi's Phase 5.
 
 ## `sumi-tuning`, version 1
 
